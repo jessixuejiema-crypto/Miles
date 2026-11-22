@@ -245,6 +245,9 @@
     <button class="hbtn" id="invBtn" title="Inventory: stuff your broom swept up">&#127890; <span id="invBadge">0</span></button>
     <button class="hbtn" id="treeBtn" title="Recipe tree: every crafting chain and its profit">&#127795;</button>
   </div>
+  <div class="btnrow">
+    <button class="hbtn" id="restartBtn" title="Restart: wipe everything and start again with $100">&#128260; Restart</button>
+  </div>
 </div>
 
 <div class="hud" id="infoLine">Press the <b>$ coin</b> to open the shop. Drag with the hand to look around.</div>
@@ -280,6 +283,18 @@
     <div class="modalBtns">
       <button class="mbtn" id="allBtn">All recipes</button>
       <button class="mbtn" id="closeTree">Close</button>
+    </div>
+  </div>
+</div>
+
+<div id="restartWrap" class="mwrap">
+  <div class="mbox" style="max-width:440px">
+    <h1>&#128260; Start over?</h1>
+    <p>This wipes <b>everything</b>: your factory, your cash, and your backpack. You'll begin again with <b>$100</b>, a cobblestone farm, and a cash block.</p>
+    <p style="margin-top:8px"><b>This can't be undone.</b></p>
+    <div class="modalBtns">
+      <button class="mbtn danger" id="confirmRestart">Yes, restart</button>
+      <button class="mbtn" id="cancelRestart">No, keep playing</button>
     </div>
   </div>
 </div>
@@ -665,7 +680,9 @@ function starterWorld(){
 
 /* ================= SAVE / LOAD ================= */
 const SAVE_KEY = 'beltworksMeadow.v1';
+let resetting = false;
 function save(){
+  if (resetting) return;
   try {
     // in Recipe Maker mode the real factory sits in the stash — always save THAT
     const saveTiles = demoMode ? stash.tiles : tiles;
@@ -1972,12 +1989,19 @@ $('recGrinder').innerHTML = recipeTable(RECIPES.grinder);
 $('helpBtn').onclick = () => $('modalWrap').classList.add('open');
 $('closeModal').onclick = () => $('modalWrap').classList.remove('open');
 $('modalWrap').onclick = e => { if (e.target === $('modalWrap')) $('modalWrap').classList.remove('open'); };
+/* ---- restart: wipe the save and begin again ---- */
+const restartWrap = $('restartWrap');
+$('restartBtn').onclick = () => restartWrap.classList.add('open');
 $('resetSave').onclick = () => {
-  if (confirm('Wipe your whole factory and start over?')){
-    localStorage.removeItem(SAVE_KEY);
-    removeEventListener('beforeunload', save);
-    location.reload();
-  }
+  $('modalWrap').classList.remove('open');
+  restartWrap.classList.add('open');
+};
+$('cancelRestart').onclick = () => restartWrap.classList.remove('open');
+restartWrap.onclick = e => { if (e.target === restartWrap) restartWrap.classList.remove('open'); };
+$('confirmRestart').onclick = () => {
+  resetting = true; // stops the autosave from writing the old world back
+  try { localStorage.removeItem(SAVE_KEY); } catch(e){}
+  location.reload();
 };
 
 /* ---- inventory (filled by the broom) ---- */
@@ -2376,6 +2400,7 @@ addEventListener('keydown', e => {
     invWrap.classList.remove('open');
     treeWrap.classList.remove('open');
     allWrap.classList.remove('open');
+    restartWrap.classList.remove('open');
   }
   if (e.key === 'PageUp') setLayer(curZ+1);
   if (e.key === 'PageDown') setLayer(curZ-1);
