@@ -1,0 +1,748 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cymatics Sand Plate</title>
+<style>
+  :root {
+    --bg: #101317;
+    --panel: #181d23;
+    --panel-2: #20262e;
+    --border: #2e3640;
+    --text: #e6e9ee;
+    --muted: #8b96a5;
+    --accent: #f2c46d;
+    --line: #47e0ff;
+    --danger: #ff6b6b;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: radial-gradient(ellipse at top, #1b222b, var(--bg) 70%);
+    color: var(--text);
+    font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  .app {
+    display: flex; gap: 20px; padding: 16px;
+    max-width: 1400px; margin: 0 auto; align-items: flex-start;
+  }
+  .stage { flex: 1 1 auto; display: flex; flex-direction: column; align-items: center; gap: 10px; min-width: 0; }
+  h1 { margin: 0 0 2px; font-size: 20px; letter-spacing: .3px; }
+  .sub { color: var(--muted); font-size: 13px; margin: 0; text-align: center; }
+  .plate-wrap {
+    position: relative;
+    width: min(78vh, 100%);
+    aspect-ratio: 1;
+    padding: 14px;
+    border-radius: 10px;
+    background: linear-gradient(145deg, #3a4048, #1d2127);
+    box-shadow: 0 20px 50px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.08);
+  }
+  .plate-wrap::after { /* the centre bolt holding the plate */
+    content: ""; position: absolute; left: 50%; top: 50%; width: 10px; height: 10px;
+    margin: -5px 0 0 -5px; border-radius: 50%; pointer-events: none;
+    background: radial-gradient(circle at 35% 35%, #ccd2da, #555c66); opacity: .55;
+  }
+  canvas#plate {
+    width: 100%; height: 100%; display: block; border-radius: 3px;
+    image-rendering: pixelated; image-rendering: crisp-edges;
+    box-shadow: inset 0 0 0 1px rgba(0,0,0,.4);
+  }
+  .readout {
+    display: flex; flex-wrap: wrap; gap: 8px 18px; justify-content: center;
+    font-variant-numeric: tabular-nums; color: var(--muted); font-size: 13px;
+  }
+  .readout b { color: var(--text); font-weight: 600; }
+
+  .panel {
+    flex: 0 0 340px; background: var(--panel); border: 1px solid var(--border);
+    border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 14px;
+    max-height: calc(100vh - 32px); overflow-y: auto; position: sticky; top: 16px;
+  }
+  .group { display: flex; flex-direction: column; gap: 8px; }
+  .group > .title {
+    font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); font-weight: 700;
+  }
+  .row { display: flex; align-items: center; gap: 8px; }
+  .row label { flex: 0 0 auto; }
+  .row .grow { flex: 1 1 auto; min-width: 0; }
+  .val { font-variant-numeric: tabular-nums; min-width: 64px; text-align: right; color: var(--accent); }
+  input[type=range] { width: 100%; accent-color: var(--accent); }
+  input[type=number], select {
+    background: var(--panel-2); color: var(--text); border: 1px solid var(--border);
+    border-radius: 6px; padding: 5px 7px; font: inherit;
+  }
+  input[type=number] { width: 84px; }
+  .toggles { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .toggles.three { grid-template-columns: 1fr 1fr 1fr; }
+  .tog {
+    border: 1px solid var(--border); background: var(--panel-2); color: var(--muted);
+    border-radius: 8px; padding: 8px 6px; cursor: pointer; text-align: center; font: inherit;
+    font-weight: 600; transition: all .12s;
+  }
+  .tog:hover { color: var(--text); }
+  .tog.on { background: #2c2817; border-color: var(--accent); color: var(--accent); }
+  .tog.line.on { background: #12292f; border-color: var(--line); color: var(--line); }
+  .tog.mic.on { background: #2f1717; border-color: var(--danger); color: var(--danger); }
+  button.btn {
+    border: 1px solid var(--border); background: var(--panel-2); color: var(--text);
+    border-radius: 8px; padding: 7px 10px; cursor: pointer; font: inherit;
+  }
+  button.btn:hover { border-color: var(--muted); }
+  .btns { display: flex; flex-wrap: wrap; gap: 6px; }
+  .hint { color: var(--muted); font-size: 12px; margin: 0; }
+  .meter { height: 8px; background: var(--panel-2); border-radius: 4px; overflow: hidden; border: 1px solid var(--border); position: relative; }
+  .meter > div { height: 100%; width: 0; background: linear-gradient(90deg, #3ecf8e, #f2c46d, #ff6b6b); transition: width .05s; }
+  .meter > i { position: absolute; top: -2px; bottom: -2px; width: 2px; background: #fff; opacity: .7; }
+  .mic-box { display: none; flex-direction: column; gap: 8px; }
+  .mic-box.show { display: flex; }
+  .err { color: var(--danger); font-size: 12px; }
+
+  .gallery-wrap { width: 100%; max-width: min(78vh, 100%); }
+  .gallery-wrap .title { font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); font-weight: 700; margin: 6px 0; }
+  .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 8px; }
+  .shape {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 4px;
+    cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 2px;
+  }
+  .shape:hover { border-color: var(--accent); }
+  .shape.active { border-color: var(--line); box-shadow: 0 0 0 1px var(--line); }
+  .shape canvas { width: 100%; aspect-ratio: 1; image-rendering: pixelated; border-radius: 3px; }
+  .shape span { font-size: 10px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+  @media (max-width: 900px) {
+    .app { flex-direction: column; padding: 16px; }
+    .panel { flex: 1 1 auto; width: 100%; position: static; max-height: none; }
+    .plate-wrap { width: 100%; padding: 8px; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="stage">
+    <div>
+      <h1>Cymatics Sand Plate</h1>
+      <p class="sub">A vibrating metal square covered in sand. Sand collects along the lines that stay still.</p>
+    </div>
+    <div class="plate-wrap" id="plateWrap"><canvas id="plate"></canvas></div>
+    <div class="readout">
+      <span>Frequency <b id="roFreq">–</b></span>
+      <span>Pattern <b id="roMode">–</b></span>
+      <span>Resonance <b id="roRes">–</b></span>
+      <span><b id="roFps">–</b> fps</span>
+    </div>
+    <div class="gallery-wrap">
+      <div class="title">Shape explorer: click a shape to jump to its pitch</div>
+      <div class="gallery" id="gallery"></div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="group">
+      <div class="title">Mode (pick one or both)</div>
+      <div class="toggles">
+        <button class="tog on" id="tSim" title="Sand bounces around and settles">Simulation</button>
+        <button class="tog line" id="tLine" title="Lines show exactly where sand will end up">Lines</button>
+      </div>
+      <p class="hint" id="modeHint">Simulation: sand bounces and moves to the still spots.</p>
+    </div>
+
+    <div class="group">
+      <div class="title">Sound source</div>
+      <div class="toggles">
+        <button class="tog on" id="tTone">Tone</button>
+        <button class="tog mic" id="tMic">Microphone</button>
+      </div>
+    </div>
+
+    <div class="group" id="toneBox">
+      <div class="title">Tone pitch</div>
+      <div class="row">
+        <input class="grow" type="range" id="freq" min="0" max="1000" step="1">
+        <input type="number" id="freqNum" min="40" max="4500" step="1">
+      </div>
+      <div class="btns">
+        <button class="btn" id="prevRes" title="Previous resonant pitch">◀ Prev shape</button>
+        <button class="btn" id="nextRes" title="Next resonant pitch">Next shape ▶</button>
+        <button class="tog" id="tHear" style="padding:7px 10px">🔈 Hear tone</button>
+      </div>
+      <div class="row">
+        <label for="vol">Volume</label>
+        <input class="grow" type="range" id="vol" min="0" max="100" value="15">
+      </div>
+    </div>
+
+    <div class="group mic-box" id="micBox">
+      <div class="title">Microphone</div>
+      <div class="row"><span class="grow">Detected pitch</span><span class="val" id="micFreq">–</span></div>
+      <div class="meter" id="micMeter"><div id="micLevel"></div><i id="micGateMark"></i></div>
+      <div class="row">
+        <label for="gate">Sensitivity</label>
+        <input class="grow" type="range" id="gate" min="0" max="100" value="55">
+      </div>
+      <p class="hint">Hum, whistle, sing, or play an instrument. When it goes quiet the plate stops and the sand stays where it is.</p>
+      <div class="err" id="micErr"></div>
+    </div>
+
+    <div class="group">
+      <div class="title">Vibration</div>
+      <div class="row">
+        <label for="strength">Strength</label>
+        <input class="grow" type="range" id="strength" min="0" max="200" value="100">
+        <span class="val" id="strengthVal">100%</span>
+      </div>
+      <div class="row">
+        <label for="speed">Speed</label>
+        <input class="grow" type="range" id="speed" min="1" max="8" value="3">
+        <span class="val" id="speedVal">3×</span>
+      </div>
+      <div class="btns">
+        <button class="tog" id="tPause" style="padding:7px 10px">⏸ Pause</button>
+        <button class="tog on" id="tShake" style="padding:7px 10px">Shake plate</button>
+      </div>
+    </div>
+
+    <div class="group">
+      <div class="title">Sand</div>
+      <div class="row">
+        <label for="count">Particles</label>
+        <input class="grow" type="range" id="count" min="0" max="1000" step="1">
+        <input type="number" id="countNum" min="100" max="400000" step="100">
+      </div>
+      <div class="btns">
+        <button class="btn" id="scatter">Scatter sand again</button>
+        <button class="btn" id="addSand">+ Pour more sand</button>
+      </div>
+    </div>
+
+    <div class="group">
+      <div class="title">Resolution</div>
+      <div class="row">
+        <select id="resSel" class="grow">
+          <option value="50">50 × 50</option>
+          <option value="100">100 × 100</option>
+          <option value="150">150 × 150</option>
+          <option value="200">200 × 200</option>
+          <option value="300">300 × 300</option>
+          <option value="400" selected>400 × 400</option>
+          <option value="600">600 × 600</option>
+          <option value="800">800 × 800</option>
+          <option value="1000">1000 × 1000</option>
+          <option value="custom">Custom…</option>
+        </select>
+        <input type="number" id="resNum" min="20" max="1200" step="10" value="400">
+      </div>
+      <p class="hint">How many pixels the plate is drawn with. Lower numbers look chunkier.</p>
+    </div>
+
+    <p class="hint">The sand can't fall off. Every edge of the plate is a wall, so grains bounce back in.</p>
+  </div>
+</div>
+
+<script>
+(() => {
+'use strict';
+
+// ---------- Plate physics: Chladni modes of a square plate with free edges ----------
+// Mode shape:  phi(x,y) = cos(n·πx)·cos(m·πy) + s·cos(m·πx)·cos(n·πy)
+// Nodal lines (phi = 0) are where the plate stays still and sand piles up.
+const NMAX = 16;            // highest wave number used (exclusive)
+const BASE = 10;            // Hz per (n² + m²)
+const GAMMA = 0.03;         // resonance width (relative)
+const FMIN = 40, FMAX = 4500;
+const PHYS = 256;           // physics grid size
+
+const MODES = [];
+for (let n = 0; n < NMAX - 1; n++) {
+  for (let m = n + 1; m < NMAX; m++) {
+    for (const s of [1, -1]) {
+      const f = BASE * (n * n + m * m) * (s > 0 ? 1 : 1.045);
+      if (f >= FMIN && f <= FMAX) MODES.push({ n, m, s, f });
+    }
+  }
+}
+MODES.sort((a, b) => a.f - b.f);
+
+function makeCos(G) {
+  const t = new Float32Array(NMAX * G);
+  for (let n = 0; n < NMAX; n++)
+    for (let i = 0; i < G; i++) t[n * G + i] = Math.cos(n * Math.PI * (i + 0.5) / G);
+  return t;
+}
+
+// Which plate modes a given pitch excites, and how strongly.
+function pickModes(freq) {
+  const list = [];
+  for (const md of MODES) {
+    const d = (freq - md.f) / (GAMMA * md.f);
+    const w = 1 / (1 + d * d);
+    if (w > 0.04) list.push({ md, w });
+  }
+  list.sort((a, b) => b.w - a.w);
+  let picks = list.slice(0, 3);
+  let resp = picks.length ? picks[0].w : 0;
+  if (!picks.length) {
+    // between resonances: blend the two neighbouring modes
+    let lo = MODES[0], hi = MODES[MODES.length - 1];
+    for (const md of MODES) { if (md.f <= freq) lo = md; else { hi = md; break; } }
+    const t = Math.log(freq / lo.f) / Math.log(hi.f / lo.f || 2);
+    picks = [{ md: lo, w: 1 - t }, { md: hi, w: t }];
+    resp = 0.04;
+  }
+  return { picks, resp };
+}
+
+function fillField(out, G, cosT, picks) {
+  out.fill(0);
+  for (const { md, w } of picks) {
+    const cn = md.n * G, cm = md.m * G, s = md.s * w;
+    for (let j = 0; j < G; j++) {
+      const cyn = cosT[cn + j] * s, cym = cosT[cm + j] * w, row = j * G;
+      for (let i = 0; i < G; i++) out[row + i] += cosT[cn + i] * cym + cosT[cm + i] * cyn;
+    }
+  }
+  let mx = 1e-9;
+  for (let k = 0; k < out.length; k++) { const a = Math.abs(out[k]); if (a > mx) mx = a; }
+  const inv = 1 / mx;
+  for (let k = 0; k < out.length; k++) out[k] *= inv;
+}
+
+// Mark pixels that lie on a nodal line (sign change against a neighbour).
+function nodalMask(F, G, mask, thick) {
+  mask.fill(0);
+  for (let j = 0; j < G; j++) {
+    for (let i = 0; i < G; i++) {
+      const k = j * G + i, v = F[k];
+      let on = Math.abs(v) < 0.015;
+      if (!on && i + 1 < G && (v > 0) !== (F[k + 1] > 0)) on = true;
+      if (!on && j + 1 < G && (v > 0) !== (F[k + G] > 0)) on = true;
+      if (on) mask[k] = 1;
+    }
+  }
+  for (let t = 0; t < thick; t++) {
+    const src = mask.slice();
+    for (let j = 1; j < G - 1; j++) for (let i = 1; i < G - 1; i++) {
+      const k = j * G + i;
+      if (!src[k] && (src[k - 1] || src[k + 1] || src[k - G] || src[k + G])) mask[k] = 1;
+    }
+  }
+}
+
+// ---------- State ----------
+const S = {
+  sim: true, lines: false, mic: false, hear: false, paused: false, shake: true,
+  freq: 0, strength: 1, speed: 3,
+  res: 400, count: 40000,
+  amp: 1,          // current drive (0 = silent)
+  resp: 1,         // how close to a resonance we are
+  picks: [],
+};
+
+// Physics field grids
+const physCos = makeCos(PHYS);
+const PF = new Float32Array(PHYS * PHYS);   // signed field
+const PA = new Float32Array(PHYS * PHYS);   // |field|
+const PGX = new Float32Array(PHYS * PHYS);
+const PGY = new Float32Array(PHYS * PHYS);
+let fieldFreq = -1;
+
+// Render-resolution grids
+let rCos, RF, rMask, plateTex, counts, imgData, img32, linesFreq = -1;
+
+// Particles
+let PX, PY, VX, VY;
+
+// Fast RNG
+let seed = 0x9e3779b9 | 0;
+function rnd() { seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5; return (seed >>> 0) / 4294967296; }
+
+// ---------- DOM ----------
+const $ = id => document.getElementById(id);
+const canvas = $('plate');
+const ctx = canvas.getContext('2d');
+
+// ---------- Field update ----------
+function updatePhysicsField() {
+  const { picks, resp } = pickModes(S.freq);
+  S.picks = picks; S.resp = resp;
+  fillField(PF, PHYS, physCos, picks);
+  for (let k = 0; k < PF.length; k++) PA[k] = Math.abs(PF[k]);
+  const G = PHYS, h = 2 / G;
+  for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) {
+    const k = j * G + i;
+    const l = i > 0 ? k - 1 : k, r = i < G - 1 ? k + 1 : k;
+    const u = j > 0 ? k - G : k, d = j < G - 1 ? k + G : k;
+    PGX[k] = (PA[r] - PA[l]) / h;
+    PGY[k] = (PA[d] - PA[u]) / h;
+  }
+  fieldFreq = S.freq;
+  const top = picks.slice().sort((a, b) => b.w - a.w)[0].md;
+  $('roMode').textContent = `(${top.n}, ${top.m}) ${top.s > 0 ? '+' : '−'}`;
+  $('roRes').textContent = resp > 0.5 ? 'strong' : resp > 0.15 ? 'medium' : 'weak';
+}
+
+function updateLines() {
+  const { picks } = S.picks.length ? S : pickModes(S.freq);
+  fillField(RF, S.res, rCos, picks);
+  nodalMask(RF, S.res, rMask, S.res >= 700 ? 2 : S.res >= 350 ? 1 : 0);
+  linesFreq = S.freq;
+}
+
+// ---------- Setup of render buffers ----------
+function buildPlateTexture(G) {
+  const tex = new Uint32Array(G * G);
+  let s2 = 12345;
+  const r2 = () => { s2 = (s2 * 1103515245 + 12345) & 0x7fffffff; return s2 / 0x7fffffff; };
+  const streak = new Float32Array(G);
+  for (let j = 0; j < G; j++) streak[j] = (r2() - 0.5) * 10;
+  for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) {
+    const x = i / G, y = j / G;
+    let v = 128 + 38 * (1 - (x * 0.6 + y * 0.9)) + streak[j] + (r2() - 0.5) * 6;
+    v = Math.max(50, Math.min(210, v));
+    const r = v * 0.95 | 0, g = v * 0.98 | 0, b = Math.min(255, v * 1.06) | 0;
+    tex[j * G + i] = (255 << 24) | (b << 16) | (g << 8) | r;
+  }
+  return tex;
+}
+
+function setResolution(r) {
+  r = Math.max(20, Math.min(1200, Math.round(r)));
+  S.res = r;
+  canvas.width = canvas.height = r;
+  rCos = makeCos(r);
+  RF = new Float32Array(r * r);
+  rMask = new Uint8Array(r * r);
+  counts = new Uint16Array(r * r);
+  plateTex = buildPlateTexture(r);
+  imgData = ctx.createImageData(r, r);
+  img32 = new Uint32Array(imgData.data.buffer);
+  linesFreq = -1;
+  $('resNum').value = r;
+  const sel = $('resSel');
+  sel.value = [...sel.options].some(o => o.value == r) ? String(r) : 'custom';
+}
+
+function setCount(n, keep) {
+  n = Math.max(100, Math.min(400000, Math.round(n)));
+  const old = PX ? { PX, PY, VX, VY, len: PX.length } : null;
+  PX = new Float32Array(n); PY = new Float32Array(n);
+  VX = new Float32Array(n); VY = new Float32Array(n);
+  let start = 0;
+  if (keep && old) {
+    start = Math.min(n, old.len);
+    PX.set(old.PX.subarray(0, start)); PY.set(old.PY.subarray(0, start));
+    VX.set(old.VX.subarray(0, start)); VY.set(old.VY.subarray(0, start));
+  }
+  for (let i = start; i < n; i++) { PX[i] = rnd(); PY[i] = rnd(); }
+  S.count = n;
+  $('countNum').value = n;
+  $('count').value = Math.round(Math.log(n / 100) / Math.log(4000) * 1000);
+}
+
+// ---------- Physics step ----------
+// Grains on a moving part of the plate get kicked into the air and land
+// somewhere nearby; they also drift down the slope of vibration amplitude.
+// Where the plate does not move (nodal lines) nothing kicks them, so they stay.
+function stepParticles() {
+  const drive = S.amp * S.strength * (0.3 + 0.7 * S.resp);
+  if (drive < 0.002) { // silent plate: sand rests
+    for (let i = 0; i < S.count; i++) { VX[i] = 0; VY[i] = 0; }
+    return;
+  }
+  const G = PHYS, kick = 0.012 * drive, drift = 0.00013 * drive, damp = 0.55;
+  const n = S.count;
+  for (let i = 0; i < n; i++) {
+    let x = PX[i], y = PY[i];
+    const ci = (x * G) | 0, cj = (y * G) | 0;
+    const k = cj * G + ci;
+    const a = PA[k];
+    let vx = VX[i] * damp - PGX[k] * drift * a + (rnd() - 0.5) * kick * a;
+    let vy = VY[i] * damp - PGY[k] * drift * a + (rnd() - 0.5) * kick * a;
+    x += vx; y += vy;
+    // Walls on every edge: grains bounce back, they can never leave the plate.
+    if (x < 0) { x = -x; vx = -vx; } else if (x >= 1) { x = 2 - x; vx = -vx; }
+    if (y < 0) { y = -y; vy = -vy; } else if (y >= 1) { y = 2 - y; vy = -vy; }
+    if (x < 0) x = 0; else if (x > 0.999999) x = 0.999999;
+    if (y < 0) y = 0; else if (y > 0.999999) y = 0.999999;
+    PX[i] = x; PY[i] = y; VX[i] = vx; VY[i] = vy;
+  }
+}
+
+// ---------- Render ----------
+const SAND = [236, 205, 140], SAND_DARK = [150, 118, 70];
+const LINE_C = [71, 224, 255];
+function render() {
+  const G = S.res, N = G * G;
+  img32.set(plateTex);
+  if (S.sim) {
+    counts.fill(0);
+    const n = S.count;
+    for (let i = 0; i < n; i++) {
+      const k = ((PY[i] * G) | 0) * G + ((PX[i] * G) | 0);
+      if (counts[k] < 65535) counts[k]++;
+    }
+    const avg = n / N;
+    const full = Math.max(1, avg * 1.2);
+    for (let k = 0; k < N; k++) {
+      const c = counts[k];
+      if (!c) continue;
+      let t = c / full; if (t > 1) t = 1;
+      const a = 0.55 + 0.45 * t;
+      const base = plateTex[k];
+      const pr = base & 255, pg = (base >> 8) & 255, pb = (base >> 16) & 255;
+      // darker sand for single grains, brighter in piles
+      const sr = SAND_DARK[0] + (SAND[0] - SAND_DARK[0]) * t;
+      const sg = SAND_DARK[1] + (SAND[1] - SAND_DARK[1]) * t;
+      const sb = SAND_DARK[2] + (SAND[2] - SAND_DARK[2]) * t;
+      const r = pr + (sr - pr) * a, g = pg + (sg - pg) * a, b = pb + (sb - pb) * a;
+      img32[k] = (255 << 24) | ((b | 0) << 16) | ((g | 0) << 8) | (r | 0);
+    }
+  }
+  if (S.lines) {
+    if (linesFreq !== S.freq) updateLines();
+    const alpha = S.sim ? 0.55 : 0.95;
+    for (let k = 0; k < N; k++) {
+      if (!rMask[k]) continue;
+      const base = img32[k];
+      const pr = base & 255, pg = (base >> 8) & 255, pb = (base >> 16) & 255;
+      const r = pr + (LINE_C[0] - pr) * alpha, g = pg + (LINE_C[1] - pg) * alpha, b = pb + (LINE_C[2] - pb) * alpha;
+      img32[k] = (255 << 24) | ((b | 0) << 16) | ((g | 0) << 8) | (r | 0);
+    }
+  }
+  ctx.putImageData(imgData, 0, 0);
+
+  // Shake the plate a little while it vibrates
+  const wrap = $('plateWrap');
+  if (S.shake && S.sim && !S.paused) {
+    const drive = S.amp * S.strength * (0.3 + 0.7 * S.resp);
+    const d = Math.min(3, drive * 1.6);
+    wrap.style.transform = d > 0.05 ? `translate(${(rnd() - 0.5) * d}px, ${(rnd() - 0.5) * d}px)` : '';
+  } else wrap.style.transform = '';
+}
+
+// ---------- Audio: tone + microphone ----------
+let ac = null, osc = null, oscGain = null;
+let micStream = null, analyser = null, micBuf = null, micLog = null;
+
+function ensureAC() {
+  if (!ac) ac = new (window.AudioContext || window.webkitAudioContext)();
+  if (ac.state === 'suspended') ac.resume();
+  return ac;
+}
+function updateTone() {
+  const want = S.hear && !S.mic;
+  if (want && !osc) {
+    ensureAC();
+    osc = ac.createOscillator(); osc.type = 'sine';
+    oscGain = ac.createGain(); oscGain.gain.value = 0;
+    osc.connect(oscGain).connect(ac.destination); osc.start();
+  }
+  if (osc) {
+    const t = ac.currentTime;
+    osc.frequency.setTargetAtTime(S.freq, t, 0.02);
+    const vol = want ? ($('vol').value / 100) ** 2 * 0.5 : 0;
+    oscGain.gain.setTargetAtTime(vol, t, 0.03);
+  }
+}
+
+async function startMic() {
+  $('micErr').textContent = '';
+  try {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia)
+      throw new Error('This browser does not allow microphone access here. Open the page over https or from localhost.');
+    micStream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
+    });
+    ensureAC();
+    const src = ac.createMediaStreamSource(micStream);
+    analyser = ac.createAnalyser();
+    analyser.fftSize = 8192;
+    analyser.smoothingTimeConstant = 0.4;
+    src.connect(analyser);
+    micBuf = new Float32Array(analyser.frequencyBinCount);
+    micLog = null;
+    return true;
+  } catch (e) {
+    $('micErr').textContent = 'Microphone unavailable: ' + (e.message || e.name);
+    return false;
+  }
+}
+function stopMic() {
+  if (micStream) micStream.getTracks().forEach(t => t.stop());
+  micStream = null; analyser = null;
+}
+function gateDb() { return -30 - $('gate').value * 0.7; } // 0 → -30 dB, 100 → -100 dB
+
+function readMic() {
+  if (!analyser) { S.amp = 0; return; }
+  analyser.getFloatFrequencyData(micBuf);
+  const binHz = ac.sampleRate / analyser.fftSize;
+  const lo = Math.max(1, Math.floor(FMIN / binHz)), hi = Math.min(micBuf.length - 2, Math.ceil(FMAX / binHz));
+  let best = -Infinity, bi = lo;
+  for (let i = lo; i <= hi; i++) if (micBuf[i] > best) { best = micBuf[i]; bi = i; }
+  // parabolic interpolation for a finer pitch
+  const a = micBuf[bi - 1], b = micBuf[bi], c = micBuf[bi + 1];
+  const den = a - 2 * b + c;
+  const off = den !== 0 ? 0.5 * (a - c) / den : 0;
+  const f = (bi + Math.max(-0.5, Math.min(0.5, off))) * binHz;
+  const gate = gateDb();
+  const lvl = Math.max(0, Math.min(1, (best + 110) / 90));
+  $('micLevel').style.width = (lvl * 100) + '%';
+  $('micGateMark').style.left = (Math.max(0, Math.min(1, (gate + 110) / 90)) * 100) + '%';
+  if (best > gate && isFinite(best)) {
+    const target = Math.log(Math.max(FMIN, Math.min(FMAX, f)));
+    micLog = micLog == null ? target : micLog + (target - micLog) * 0.35;
+    S.freq = Math.round(Math.exp(micLog) * 10) / 10;
+    S.amp = Math.min(1, 0.35 + (best - gate) / 25);
+    $('micFreq').textContent = S.freq.toFixed(0) + ' Hz';
+  } else {
+    S.amp = 0;
+    $('micFreq').textContent = 'quiet';
+  }
+}
+
+// ---------- Controls ----------
+const fToSlider = f => Math.round(Math.log(f / FMIN) / Math.log(FMAX / FMIN) * 1000);
+const sliderToF = v => FMIN * Math.pow(FMAX / FMIN, v / 1000);
+
+function setFreq(f, fromUser) {
+  S.freq = Math.round(Math.max(FMIN, Math.min(FMAX, f)) * 10) / 10;
+  if (fromUser) { $('freq').value = fToSlider(S.freq); $('freqNum').value = Math.round(S.freq); }
+  updateTone();
+  highlightGallery();
+}
+
+$('freq').addEventListener('input', e => { setFreq(sliderToF(+e.target.value), false); $('freqNum').value = Math.round(S.freq); });
+$('freqNum').addEventListener('change', e => setFreq(+e.target.value || 200, true));
+$('prevRes').addEventListener('click', () => {
+  let t = null;
+  for (const md of MODES) if (md.f < S.freq - 0.5) t = md;
+  if (t) setFreq(t.f, true);
+});
+$('nextRes').addEventListener('click', () => {
+  const t = MODES.find(md => md.f > S.freq + 0.5);
+  if (t) setFreq(t.f, true);
+});
+$('vol').addEventListener('input', updateTone);
+
+function refreshModeUI() {
+  $('tSim').classList.toggle('on', S.sim);
+  $('tLine').classList.toggle('on', S.lines);
+  $('modeHint').textContent = S.sim && S.lines
+    ? 'Both: sand bounces around while the lines show where it will settle.'
+    : S.sim ? 'Simulation: sand bounces and moves to the still spots.'
+    : 'Lines: no bouncing. The lines show exactly where the sand would go for this pitch.';
+}
+$('tSim').addEventListener('click', () => { S.sim = !S.sim; if (!S.sim && !S.lines) S.lines = true; refreshModeUI(); });
+$('tLine').addEventListener('click', () => { S.lines = !S.lines; if (!S.sim && !S.lines) S.sim = true; refreshModeUI(); });
+
+$('tTone').addEventListener('click', () => {
+  if (!S.mic) return;
+  S.mic = false; stopMic(); S.amp = 1;
+  $('tTone').classList.add('on'); $('tMic').classList.remove('on');
+  $('micBox').classList.remove('show'); $('toneBox').style.opacity = '';
+  setFreq(S.freq, true);
+});
+$('tMic').addEventListener('click', async () => {
+  if (S.mic) return;
+  const ok = await startMic();
+  if (!ok) { $('micBox').classList.add('show'); return; }
+  S.mic = true;
+  $('tMic').classList.add('on'); $('tTone').classList.remove('on');
+  $('micBox').classList.add('show'); $('toneBox').style.opacity = '0.45';
+  updateTone();
+});
+$('tHear').addEventListener('click', () => {
+  S.hear = !S.hear; $('tHear').classList.toggle('on', S.hear);
+  $('tHear').textContent = S.hear ? '🔊 Hear tone' : '🔈 Hear tone';
+  updateTone();
+});
+$('strength').addEventListener('input', e => { S.strength = e.target.value / 100; $('strengthVal').textContent = e.target.value + '%'; });
+$('speed').addEventListener('input', e => { S.speed = +e.target.value; $('speedVal').textContent = S.speed + '×'; });
+$('tPause').addEventListener('click', () => {
+  S.paused = !S.paused; $('tPause').classList.toggle('on', S.paused);
+  $('tPause').textContent = S.paused ? '▶ Resume' : '⏸ Pause';
+});
+$('tShake').addEventListener('click', () => { S.shake = !S.shake; $('tShake').classList.toggle('on', S.shake); });
+
+$('count').addEventListener('input', e => setCount(100 * Math.pow(4000, e.target.value / 1000), true));
+$('countNum').addEventListener('change', e => setCount(+e.target.value || 1000, true));
+$('scatter').addEventListener('click', () => { for (let i = 0; i < S.count; i++) { PX[i] = rnd(); PY[i] = rnd(); VX[i] = VY[i] = 0; } });
+$('addSand').addEventListener('click', () => setCount(Math.min(400000, S.count + Math.max(1000, Math.round(S.count * 0.25))), true));
+
+$('resSel').addEventListener('change', e => {
+  if (e.target.value === 'custom') { $('resNum').focus(); return; }
+  setResolution(+e.target.value);
+});
+$('resNum').addEventListener('change', e => setResolution(+e.target.value || 400));
+
+// ---------- Shape explorer gallery ----------
+const galleryItems = [];
+function buildGallery() {
+  const G = 72, cosT = makeCos(G), F = new Float32Array(G * G), mask = new Uint8Array(G * G);
+  const tex = buildPlateTexture(G);
+  const shown = MODES.filter(md => md.f >= 80).slice(0, 48);
+  const gal = $('gallery');
+  for (const md of shown) {
+    const el = document.createElement('div'); el.className = 'shape';
+    const c = document.createElement('canvas'); c.width = c.height = G;
+    const cx = c.getContext('2d'); const id = cx.createImageData(G, G); const p = new Uint32Array(id.data.buffer);
+    fillField(F, G, cosT, [{ md, w: 1 }]);
+    nodalMask(F, G, mask, 0);
+    p.set(tex);
+    const sandPx = (255 << 24) | (140 << 16) | (205 << 8) | 236;
+    for (let k = 0; k < G * G; k++) if (mask[k]) p[k] = sandPx;
+    cx.putImageData(id, 0, 0);
+    const lab = document.createElement('span'); lab.textContent = Math.round(md.f) + ' Hz';
+    el.title = `Pattern (${md.n}, ${md.m}) ${md.s > 0 ? '+' : '−'}`;
+    el.append(c, lab);
+    el.addEventListener('click', () => {
+      if (S.mic) $('tTone').click();
+      setFreq(md.f, true);
+    });
+    gal.append(el);
+    galleryItems.push({ el, md });
+  }
+}
+function highlightGallery() {
+  for (const g of galleryItems) g.el.classList.toggle('active', Math.abs(g.md.f - S.freq) < 0.6);
+}
+
+// ---------- Main loop ----------
+let lastT = performance.now(), frames = 0, fpsT = lastT;
+function frame(t) {
+  frames++;
+  if (t - fpsT > 500) { $('roFps').textContent = Math.round(frames * 1000 / (t - fpsT)); frames = 0; fpsT = t; }
+  lastT = t;
+
+  if (S.mic) readMic();
+  else S.amp = 1;
+
+  if (S.mic) { $('freq').value = fToSlider(S.freq); $('freqNum').value = Math.round(S.freq); highlightGallery(); }
+  $('roFreq').textContent = S.freq.toFixed(S.freq < 100 ? 1 : 0) + ' Hz' + (S.mic && S.amp === 0 ? ' (quiet)' : '');
+
+  if (Math.abs(S.freq - fieldFreq) > 1e-6) updatePhysicsField();
+  if (S.sim && !S.paused) {
+    // Many grains → fewer sub-steps so the page stays smooth
+    const budget = Math.max(1, Math.round(S.speed * Math.min(1, 60000 / S.count) + 0.49));
+    const steps = S.count > 60000 ? Math.max(1, Math.min(S.speed, budget)) : S.speed;
+    for (let s = 0; s < steps; s++) stepParticles();
+  }
+  render();
+  requestAnimationFrame(frame);
+}
+
+// ---------- Init ----------
+setResolution(400);
+setCount(40000, false);
+const startMode = MODES.find(md => md.n === 2 && md.m === 4 && md.s === -1) || MODES[5];
+setFreq(startMode.f, true);
+buildGallery();
+highlightGallery();
+refreshModeUI();
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
