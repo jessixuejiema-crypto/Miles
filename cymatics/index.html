@@ -99,6 +99,20 @@
   .mic-box { display: none; flex-direction: column; gap: 8px; }
   .mic-box.show { display: flex; }
   .err { color: var(--danger); font-size: 12px; }
+  .tog.maker.on { background: #1f1830; border-color: #b99bff; color: #c9b3ff; }
+  .snd-cat { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .snd-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 5px; }
+  .snd {
+    border: 1px solid var(--border); background: var(--panel-2); color: var(--text);
+    border-radius: 7px; padding: 6px 2px 4px; cursor: pointer; font: inherit; line-height: 1.1;
+    display: flex; flex-direction: column; align-items: center; gap: 1px;
+  }
+  .snd b { font-size: 17px; font-weight: 600; }
+  .snd small { font-size: 9.5px; color: var(--muted); white-space: nowrap; }
+  .snd:hover { border-color: var(--muted); }
+  .snd.on { border-color: #b99bff; background: #1f1830; }
+  .snd.on b { color: #c9b3ff; }
+  #pad { width: 100%; height: auto; aspect-ratio: 300 / 190; border-radius: 8px; border: 1px solid var(--border); background: var(--panel-2); cursor: crosshair; touch-action: none; }
 
   .gallery-wrap { width: 100%; max-width: min(78vh, 100%); }
   .gallery-wrap .title { font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); font-weight: 700; margin: 6px 0; }
@@ -151,9 +165,10 @@
 
     <div class="group">
       <div class="title">Sound source</div>
-      <div class="toggles">
+      <div class="toggles three">
         <button class="tog on" id="tTone">Tone</button>
         <button class="tog mic" id="tMic">Microphone</button>
+        <button class="tog maker" id="tMaker">Sound maker</button>
       </div>
     </div>
 
@@ -184,6 +199,38 @@
       </div>
       <p class="hint">Hum, whistle, sing, or play an instrument. When it goes quiet the plate stops and the sand stays where it is.</p>
       <div class="err" id="micErr"></div>
+    </div>
+
+    <div class="group mic-box" id="makerBox">
+      <div class="title">Sound maker</div>
+      <div class="row">
+        <button class="tog maker" id="smPlay" style="flex:1">▶ Play sound</button>
+        <span class="val" id="smNow">a</span>
+      </div>
+      <div class="snd-cat">Vowels (aaa, eee, æææ…)</div>
+      <div class="snd-grid" id="sndVowels"></div>
+      <div class="snd-cat">Buzzes and hisses (zzz, sss, shhh…)</div>
+      <div class="snd-grid" id="sndFric"></div>
+      <div class="snd-cat">Hums and glides (mmm, nnn, lll…)</div>
+      <div class="snd-grid" id="sndHum"></div>
+      <div class="snd-cat">Pure waves and noise</div>
+      <div class="snd-grid" id="sndWave"></div>
+      <div class="snd-cat">Mouth shape: drag to blend between every vowel</div>
+      <canvas id="pad" width="300" height="190"></canvas>
+      <div class="row"><label for="smPitch">Pitch</label><input class="grow" type="range" id="smPitch" min="0" max="1000"><span class="val" id="smPitchVal"></span></div>
+      <div class="row"><label for="smBuzz">Voice</label><input class="grow" type="range" id="smBuzz" min="0" max="100"><span class="val" id="smBuzzVal"></span></div>
+      <div class="row"><label for="smHiss">Hiss</label><input class="grow" type="range" id="smHiss" min="0" max="100"><span class="val" id="smHissVal"></span></div>
+      <div class="row"><label for="smTone">Hiss tone</label><input class="grow" type="range" id="smTone" min="0" max="1000"><span class="val" id="smToneVal"></span></div>
+      <div class="row"><label for="smVib">Wobble</label><input class="grow" type="range" id="smVib" min="0" max="100" value="15"><span class="val" id="smVibVal"></span></div>
+      <div class="row"><label for="smVol">Volume</label><input class="grow" type="range" id="smVol" min="0" max="100" value="45"><span class="val" id="smVolVal"></span></div>
+      <div class="row">
+        <label for="smFollow">Plate follows</label>
+        <select id="smFollow" class="grow">
+          <option value="loud">Loudest part of the sound</option>
+          <option value="pitch">The pitch slider</option>
+        </select>
+      </div>
+      <p class="hint">Pick a sound, or drag on the mouth-shape pad to make vowels in between. Mix Voice and Hiss for sounds like zzz and vvv, or use Hiss alone for sss and fff.</p>
     </div>
 
     <div class="group">
@@ -332,7 +379,7 @@ function nodalMask(F, G, mask, thick) {
 
 // ---------- State ----------
 const S = {
-  sim: true, lines: false, mic: false, hear: false, paused: false, shake: true,
+  sim: true, lines: false, src: 'tone', mic: false, hear: false, paused: false, shake: true,
   freq: 0, strength: 1, speed: 3,
   res: 400, count: 40000,
   amp: 1,          // current drive (0 = silent)
@@ -532,7 +579,7 @@ function ensureAC() {
   return ac;
 }
 function updateTone() {
-  const want = S.hear && !S.mic;
+  const want = S.hear && S.src === 'tone';
   if (want && !osc) {
     ensureAC();
     osc = ac.createOscillator(); osc.type = 'sine';
@@ -575,26 +622,34 @@ function stopMic() {
 }
 function gateDb() { return -30 - $('gate').value * 0.7; } // 0 → -30 dB, 100 → -100 dB
 
-function readMic() {
-  if (!analyser) { S.amp = 0; return; }
-  analyser.getFloatFrequencyData(micBuf);
-  const binHz = ac.sampleRate / analyser.fftSize;
-  const lo = Math.max(1, Math.floor(FMIN / binHz)), hi = Math.min(micBuf.length - 2, Math.ceil(FMAX / binHz));
+// Loudest frequency in an analyser's spectrum (within the plate's range).
+function peakOf(an, buf) {
+  an.getFloatFrequencyData(buf);
+  const binHz = ac.sampleRate / an.fftSize;
+  const lo = Math.max(1, Math.floor(FMIN / binHz)), hi = Math.min(buf.length - 2, Math.ceil(FMAX / binHz));
   let best = -Infinity, bi = lo;
-  for (let i = lo; i <= hi; i++) if (micBuf[i] > best) { best = micBuf[i]; bi = i; }
+  for (let i = lo; i <= hi; i++) if (buf[i] > best) { best = buf[i]; bi = i; }
   // parabolic interpolation for a finer pitch
-  const a = micBuf[bi - 1], b = micBuf[bi], c = micBuf[bi + 1];
+  const a = buf[bi - 1], b = buf[bi], c = buf[bi + 1];
   const den = a - 2 * b + c;
   const off = den !== 0 ? 0.5 * (a - c) / den : 0;
-  const f = (bi + Math.max(-0.5, Math.min(0.5, off))) * binHz;
+  return { f: (bi + Math.max(-0.5, Math.min(0.5, off))) * binHz, best };
+}
+function followFreq(f) {
+  const target = Math.log(Math.max(FMIN, Math.min(FMAX, f)));
+  micLog = micLog == null ? target : micLog + (target - micLog) * 0.35;
+  S.freq = Math.round(Math.exp(micLog) * 10) / 10;
+}
+
+function readMic() {
+  if (!analyser) { S.amp = 0; return; }
+  const { f, best } = peakOf(analyser, micBuf);
   const gate = gateDb();
   const lvl = Math.max(0, Math.min(1, (best + 110) / 90));
   $('micLevel').style.width = (lvl * 100) + '%';
   $('micGateMark').style.left = (Math.max(0, Math.min(1, (gate + 110) / 90)) * 100) + '%';
   if (best > gate && isFinite(best)) {
-    const target = Math.log(Math.max(FMIN, Math.min(FMAX, f)));
-    micLog = micLog == null ? target : micLog + (target - micLog) * 0.35;
-    S.freq = Math.round(Math.exp(micLog) * 10) / 10;
+    followFreq(f);
     S.amp = Math.min(1, 0.35 + (best - gate) / 25);
     $('micFreq').textContent = S.freq.toFixed(0) + ' Hz';
   } else {
@@ -602,6 +657,285 @@ function readMic() {
     $('micFreq').textContent = 'quiet';
   }
 }
+
+// ---------- Sound maker: a small voice synthesizer ----------
+// Voice = a buzzing wave (like vocal cords) shaped by three resonances (the mouth, "formants" F1–F3).
+// Hiss  = filtered noise (air through teeth or lips). Mixing the two makes speech-like sounds;
+// a slow wobble of loudness ("trill") makes brrr and rolled rrr.
+const SM_MIN = 50, SM_MAX = 1200;
+const V = (sym, ex, f1, f2, f3) => ({ sym, ex, buzz: 0.8, hiss: 0, f: [f1, f2, f3], g: [1, 0.7, 0.4] });
+const SOUND_SETS = {
+  sndVowels: [
+    V('a', 'father', 730, 1090, 2440), V('æ', 'cat', 660, 1720, 2410), V('e', 'hey', 400, 2250, 2800),
+    V('ɛ', 'bed', 530, 1840, 2480), V('i', 'see', 270, 2290, 3010), V('ɪ', 'sit', 390, 1990, 2550),
+    V('o', 'go', 450, 830, 2600), V('ɔ', 'saw', 570, 840, 2410), V('u', 'food', 300, 870, 2240),
+    V('ʊ', 'book', 440, 1020, 2240), V('ʌ', 'cup', 640, 1190, 2390), V('ə', 'about', 500, 1500, 2500),
+    V('y', 'über', 250, 1750, 2160), V('ø', 'bleu', 370, 1600, 2200), V('ɑ', 'spa', 750, 940, 2540),
+    V('ɨ', 'roses', 320, 1500, 2400),
+  ],
+  sndFric: [
+    { sym: 'z', ex: 'zoo', buzz: 0.45, hiss: 0.6, tone: 4500, q: 1.6, f: [300, 1400, 2400], g: [1, 0.3, 0.15] },
+    { sym: 's', ex: 'sun', buzz: 0, hiss: 0.9, tone: 5500, q: 2 },
+    { sym: 'ʃ', ex: 'shh', buzz: 0, hiss: 0.9, tone: 2800, q: 1.4 },
+    { sym: 'ʒ', ex: 'vision', buzz: 0.45, hiss: 0.6, tone: 2800, q: 1.4, f: [300, 1400, 2400], g: [1, 0.3, 0.15] },
+    { sym: 'f', ex: 'fan', buzz: 0, hiss: 0.75, tone: 7000, q: 0.5 },
+    { sym: 'v', ex: 'van', buzz: 0.45, hiss: 0.45, tone: 7000, q: 0.5, f: [300, 1400, 2400], g: [1, 0.3, 0.15] },
+    { sym: 'θ', ex: 'thin', buzz: 0, hiss: 0.65, tone: 6000, q: 0.4 },
+    { sym: 'ð', ex: 'this', buzz: 0.45, hiss: 0.4, tone: 6000, q: 0.4, f: [300, 1400, 2400], g: [1, 0.3, 0.15] },
+    { sym: 'h', ex: 'hat', buzz: 0, hiss: 0.9, tone: 1500, q: 0.2, mouth: true, f: [730, 1090, 2440] },
+    { sym: 'x', ex: 'Bach', buzz: 0, hiss: 0.9, tone: 1600, q: 2.5 },
+    { sym: 'ç', ex: 'huge', buzz: 0, hiss: 0.9, tone: 3500, q: 2.2 },
+    { sym: 'ʙ', ex: 'brrr', buzz: 0.8, hiss: 0.1, tone: 800, q: 0.7, trill: 28, f: [280, 900, 2200], g: [1, 0.2, 0.08] },
+  ],
+  sndHum: [
+    { sym: 'm', ex: 'hmm', buzz: 0.9, f: [280, 1000, 2200], g: [1, 0.12, 0.05] },
+    { sym: 'n', ex: 'no', buzz: 0.9, f: [280, 1700, 2600], g: [1, 0.15, 0.08] },
+    { sym: 'ŋ', ex: 'sing', buzz: 0.9, f: [280, 2300, 2750], g: [1, 0.1, 0.06] },
+    { sym: 'l', ex: 'la', buzz: 0.8, f: [360, 1300, 2700], g: [1, 0.45, 0.25] },
+    { sym: 'ɹ', ex: 'red', buzz: 0.8, f: [420, 1300, 1600], g: [1, 0.6, 0.5] },
+    { sym: 'r', ex: 'rrr', buzz: 0.8, f: [450, 1300, 2500], g: [1, 0.6, 0.3], trill: 25 },
+    { sym: 'w', ex: 'we', buzz: 0.8, f: [300, 700, 2200], g: [1, 0.5, 0.2] },
+    { sym: 'j', ex: 'yes', buzz: 0.8, f: [260, 2300, 3000], g: [1, 0.6, 0.4] },
+  ],
+  sndWave: [
+    { sym: '∿', ex: 'sine', wave: 'sine', buzz: 0.8 },
+    { sym: '△', ex: 'triangle', wave: 'triangle', buzz: 0.8 },
+    { sym: '⊓', ex: 'square', wave: 'square', buzz: 0.6 },
+    { sym: '⩘', ex: 'saw', wave: 'sawtooth', buzz: 0.6 },
+    { sym: '░', ex: 'noise', wave: 'sine', buzz: 0, hiss: 0.8, tone: 3000, q: 0.05 },
+  ],
+};
+const SM = {
+  wave: 'voice', buzz: 0.8, hiss: 0, tone: 4000, q: 1, mouth: false, trill: 0,
+  f: [730, 1090, 2440], g: [1, 0.7, 0.4], pitch: 130, vib: 0.15, vol: 0.45,
+  playing: false, cur: 'a',
+};
+let smN = null; // audio nodes
+const smBtns = [];
+
+function smBuild() {
+  ensureAC();
+  const t = ac.currentTime;
+  const n = {};
+  n.osc = ac.createOscillator(); n.osc.type = 'sawtooth'; n.osc.frequency.value = SM.pitch;
+  n.vib = ac.createOscillator(); n.vib.frequency.value = 5.3;
+  n.vibG = ac.createGain(); n.vibG.gain.value = 0;
+  n.vib.connect(n.vibG).connect(n.osc.detune);
+  n.voiceG = ac.createGain();
+  n.glott = ac.createBiquadFilter(); n.glott.type = 'lowpass'; n.glott.frequency.value = 3500;
+  n.toForm = ac.createGain(); n.toBypass = ac.createGain();
+  n.osc.connect(n.voiceG);
+  n.voiceG.connect(n.glott).connect(n.toForm);
+  n.voiceG.connect(n.toBypass);
+  // noise
+  const len = ac.sampleRate * 2, buf = ac.createBuffer(1, len, ac.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+  n.noise = ac.createBufferSource(); n.noise.buffer = buf; n.noise.loop = true;
+  n.hissBP = ac.createBiquadFilter(); n.hissBP.type = 'bandpass';
+  n.hissG = ac.createGain(); n.hissDir = ac.createGain(); n.hissMouth = ac.createGain();
+  n.noise.connect(n.hissBP).connect(n.hissG);
+  n.hissG.connect(n.hissDir); n.hissG.connect(n.hissMouth);
+  // mouth resonances
+  n.formIn = ac.createGain();
+  n.toForm.connect(n.formIn); n.hissMouth.connect(n.formIn);
+  n.pre = ac.createGain();
+  n.F = []; n.FG = [];
+  for (let k = 0; k < 3; k++) {
+    const bp = ac.createBiquadFilter(); bp.type = 'bandpass';
+    const g = ac.createGain();
+    n.formIn.connect(bp).connect(g).connect(n.pre);
+    n.F.push(bp); n.FG.push(g);
+  }
+  n.toBypass.connect(n.pre); n.hissDir.connect(n.pre);
+  // trill (loudness wobble)
+  n.trem = ac.createGain();
+  n.tremOsc = ac.createOscillator(); n.tremOsc.frequency.value = 25;
+  n.tremDepth = ac.createGain(); n.tremDepth.gain.value = 0;
+  n.tremOsc.connect(n.tremDepth).connect(n.trem.gain);
+  n.pre.connect(n.trem);
+  // outputs: analyser (drives the plate) and speakers
+  n.an = ac.createAnalyser(); n.an.fftSize = 8192; n.an.smoothingTimeConstant = 0.4;
+  n.buf = new Float32Array(n.an.frequencyBinCount);
+  n.out = ac.createGain(); n.out.gain.value = 0;
+  n.comp = ac.createDynamicsCompressor();
+  n.trem.connect(n.an);
+  n.trem.connect(n.out).connect(n.comp).connect(ac.destination);
+  n.osc.start(t); n.vib.start(t); n.noise.start(t); n.tremOsc.start(t);
+  smN = n;
+  smApply(true);
+}
+
+function smApply(instant) {
+  if (!smN) return;
+  const n = smN, t = ac.currentTime, tc = instant ? 0.001 : 0.045;
+  const set = (p, v) => p.setTargetAtTime(v, t, tc);
+  const voice = SM.wave === 'voice';
+  n.osc.type = voice ? 'sawtooth' : SM.wave;
+  set(n.osc.frequency, SM.pitch);
+  set(n.vibG.gain, SM.vib * 45);
+  set(n.voiceG.gain, SM.buzz);
+  set(n.toForm.gain, voice ? 1 : 0);
+  set(n.toBypass.gain, voice ? 0 : 0.35);
+  set(n.hissBP.frequency, SM.tone);
+  set(n.hissBP.Q, SM.q);
+  set(n.hissG.gain, SM.hiss * 1.6);
+  set(n.hissDir.gain, SM.mouth ? 0 : 1);
+  set(n.hissMouth.gain, SM.mouth ? 1 : 0);
+  const bw = [90, 110, 170];
+  for (let k = 0; k < 3; k++) {
+    set(n.F[k].frequency, SM.f[k]);
+    set(n.F[k].Q, SM.f[k] / bw[k]);
+    set(n.FG[k].gain, SM.g[k] * 3);
+  }
+  const depth = SM.trill ? 0.5 : 0;
+  set(n.tremOsc.frequency, SM.trill || 25);
+  set(n.tremDepth.gain, depth);
+  set(n.trem.gain, 1 - depth);
+  set(n.out.gain, SM.playing ? SM.vol * SM.vol * 0.9 : 0);
+}
+
+function smStart() {
+  if (!smN) smBuild(); else ensureAC();
+  SM.playing = true;
+  smApply();
+  smUI();
+}
+function smStop() {
+  SM.playing = false;
+  smApply();
+  smUI();
+}
+
+function smChoose(p) {
+  SM.wave = p.wave || 'voice';
+  SM.buzz = p.buzz ?? 0;
+  SM.hiss = p.hiss ?? 0;
+  if (p.tone) SM.tone = p.tone;
+  SM.q = p.q ?? 1;
+  SM.mouth = !!p.mouth;
+  SM.trill = p.trill || 0;
+  if (p.f) SM.f = p.f.slice();
+  SM.g = (p.g || [1, 0.7, 0.4]).slice();
+  SM.cur = p.sym;
+  if (!SM.playing) smStart(); else smApply();
+  smUI();
+}
+
+const smPitchToSl = f => Math.round(Math.log(f / SM_MIN) / Math.log(SM_MAX / SM_MIN) * 1000);
+const smSlToPitch = v => SM_MIN * Math.pow(SM_MAX / SM_MIN, v / 1000);
+const TONE_MIN = 300, TONE_MAX = 9000;
+function smSetPitch(f) {
+  SM.pitch = Math.max(SM_MIN, Math.min(SM_MAX, f));
+  smApply(); smUI();
+}
+
+function smUI() {
+  $('smPlay').classList.toggle('on', SM.playing);
+  $('smPlay').textContent = SM.playing ? '■ Stop sound' : '▶ Play sound';
+  $('smNow').textContent = SM.cur;
+  $('smPitch').value = smPitchToSl(SM.pitch); $('smPitchVal').textContent = Math.round(SM.pitch) + ' Hz';
+  $('smBuzz').value = Math.round(SM.buzz * 100); $('smBuzzVal').textContent = Math.round(SM.buzz * 100) + '%';
+  $('smHiss').value = Math.round(SM.hiss * 100); $('smHissVal').textContent = Math.round(SM.hiss * 100) + '%';
+  $('smTone').value = Math.round(Math.log(SM.tone / TONE_MIN) / Math.log(TONE_MAX / TONE_MIN) * 1000);
+  $('smToneVal').textContent = (SM.tone >= 1000 ? (SM.tone / 1000).toFixed(1) + 'k' : Math.round(SM.tone)) + ' Hz';
+  $('smVib').value = Math.round(SM.vib * 100); $('smVibVal').textContent = Math.round(SM.vib * 100) + '%';
+  $('smVol').value = Math.round(SM.vol * 100); $('smVolVal').textContent = Math.round(SM.vol * 100) + '%';
+  for (const b of smBtns) b.el.classList.toggle('on', b.p.sym === SM.cur);
+  drawPad();
+}
+
+function readMaker() {
+  if (!SM.playing || !smN) { S.amp = 0; return; }
+  if ($('smFollow').value === 'pitch') {
+    followFreq(SM.buzz < 0.05 && SM.hiss > 0 ? SM.tone : SM.pitch);
+    S.amp = Math.min(1, 0.3 + SM.vol);
+    return;
+  }
+  const { f, best } = peakOf(smN.an, smN.buf);
+  const gate = -95;
+  if (best > gate && isFinite(best)) { followFreq(f); S.amp = Math.min(1, 0.4 + (best - gate) / 40); }
+  else S.amp = 0;
+}
+
+// Mouth-shape pad: left = tongue forward (high F2), right = tongue back; top = mouth closed (low F1).
+const PAD = { f2a: 2500, f2b: 650, f1a: 220, f1b: 850 };
+const padPos = (f1, f2, W, H) => [
+  18 + (W - 36) * (PAD.f2a - f2) / (PAD.f2a - PAD.f2b),
+  16 + (H - 32) * (f1 - PAD.f1a) / (PAD.f1b - PAD.f1a),
+];
+function drawPad() {
+  const c = $('pad'), g = c.getContext('2d'), W = c.width, H = c.height;
+  g.clearRect(0, 0, W, H);
+  g.strokeStyle = '#2e3640'; g.lineWidth = 1;
+  for (let i = 1; i < 4; i++) { g.beginPath(); g.moveTo(0, H * i / 4); g.lineTo(W, H * i / 4); g.stroke(); }
+  g.fillStyle = '#8b96a5'; g.font = '10px system-ui, sans-serif';
+  g.fillText('front · closed', 6, 11); g.fillText('back', W - 30, 11);
+  g.fillText('open', 6, H - 5);
+  g.font = '15px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  for (const p of SOUND_SETS.sndVowels) {
+    const [x, y] = padPos(p.f[0], p.f[1], W, H);
+    g.fillStyle = p.sym === SM.cur ? '#c9b3ff' : '#e6e9ee';
+    g.fillText(p.sym, x, y);
+  }
+  g.textAlign = 'start'; g.textBaseline = 'alphabetic';
+  if (SM.wave === 'voice' && SM.buzz > 0) {
+    const [x, y] = padPos(SM.f[0], SM.f[1], W, H);
+    g.beginPath(); g.arc(x, y, 9, 0, Math.PI * 2);
+    g.strokeStyle = '#b99bff'; g.lineWidth = 2; g.stroke();
+    g.fillStyle = 'rgba(185,155,255,.25)'; g.fill();
+  }
+}
+function padPick(e) {
+  const c = $('pad'), r = c.getBoundingClientRect();
+  const x = (e.clientX - r.left) / r.width * c.width, y = (e.clientY - r.top) / r.height * c.height;
+  const W = c.width, H = c.height;
+  const f2 = PAD.f2a - (Math.max(18, Math.min(W - 18, x)) - 18) / (W - 36) * (PAD.f2a - PAD.f2b);
+  const f1 = PAD.f1a + (Math.max(16, Math.min(H - 16, y)) - 16) / (H - 32) * (PAD.f1b - PAD.f1a);
+  SM.wave = 'voice'; SM.trill = 0; SM.mouth = false;
+  if (SM.buzz < 0.1) { SM.buzz = 0.8; SM.hiss = 0; }
+  SM.f = [f1, f2, 2450 + (f2 - 1500) * 0.3];
+  SM.g = [1, 0.7, 0.4];
+  // name the nearest vowel, or "~" when between vowels
+  let best = null, bd = Infinity;
+  for (const p of SOUND_SETS.sndVowels) {
+    const [px, py] = padPos(p.f[0], p.f[1], W, H), dd = (px - x) ** 2 + (py - y) ** 2;
+    if (dd < bd) { bd = dd; best = p; }
+  }
+  SM.cur = bd < 140 ? best.sym : '~';
+  if (!SM.playing) smStart(); else smApply();
+  smUI();
+}
+{
+  let dragging = false;
+  const pad = $('pad');
+  pad.addEventListener('pointerdown', e => { dragging = true; pad.setPointerCapture(e.pointerId); padPick(e); });
+  pad.addEventListener('pointermove', e => { if (dragging) padPick(e); });
+  pad.addEventListener('pointerup', () => { dragging = false; });
+  pad.addEventListener('pointercancel', () => { dragging = false; });
+}
+
+for (const [id, list] of Object.entries(SOUND_SETS)) {
+  const box = $(id);
+  for (const p of list) {
+    const el = document.createElement('button');
+    el.className = 'snd'; el.title = p.ex;
+    const b = document.createElement('b'); b.textContent = p.sym;
+    const s = document.createElement('small'); s.textContent = p.ex;
+    el.append(b, s);
+    el.addEventListener('click', () => smChoose(p));
+    box.append(el);
+    smBtns.push({ el, p });
+  }
+}
+$('smPlay').addEventListener('click', () => SM.playing ? smStop() : smStart());
+$('smPitch').addEventListener('input', e => smSetPitch(smSlToPitch(+e.target.value)));
+$('smBuzz').addEventListener('input', e => { SM.buzz = e.target.value / 100; SM.cur = '~'; smApply(); smUI(); });
+$('smHiss').addEventListener('input', e => { SM.hiss = e.target.value / 100; SM.cur = '~'; smApply(); smUI(); });
+$('smTone').addEventListener('input', e => { SM.tone = TONE_MIN * Math.pow(TONE_MAX / TONE_MIN, e.target.value / 1000); smApply(); smUI(); });
+$('smVib').addEventListener('input', e => { SM.vib = e.target.value / 100; smApply(); smUI(); });
+$('smVol').addEventListener('input', e => { SM.vol = e.target.value / 100; smApply(); smUI(); });
+$('smFollow').addEventListener('change', () => { micLog = null; });
+smUI();
 
 // ---------- Controls ----------
 const fToSlider = f => Math.round(Math.log(f / FMIN) / Math.log(FMAX / FMIN) * 1000);
@@ -638,22 +972,29 @@ function refreshModeUI() {
 $('tSim').addEventListener('click', () => { S.sim = !S.sim; if (!S.sim && !S.lines) S.lines = true; refreshModeUI(); });
 $('tLine').addEventListener('click', () => { S.lines = !S.lines; if (!S.sim && !S.lines) S.sim = true; refreshModeUI(); });
 
-$('tTone').addEventListener('click', () => {
-  if (!S.mic) return;
-  S.mic = false; stopMic(); S.amp = 1;
-  $('tTone').classList.add('on'); $('tMic').classList.remove('on');
-  $('micBox').classList.remove('show'); $('toneBox').style.opacity = '';
-  setFreq(S.freq, true);
-});
-$('tMic').addEventListener('click', async () => {
-  if (S.mic) return;
-  const ok = await startMic();
-  if (!ok) { $('micBox').classList.add('show'); return; }
-  S.mic = true;
-  $('tMic').classList.add('on'); $('tTone').classList.remove('on');
-  $('micBox').classList.add('show'); $('toneBox').style.opacity = '0.45';
+// S.src: 'tone' | 'mic' | 'maker'.  S.mic is true whenever the plate listens to real audio.
+async function setSource(src) {
+  if (src === S.src) return;
+  if (src === 'mic') {
+    const ok = await startMic();
+    if (!ok) { $('micBox').classList.add('show'); return; }
+  }
+  if (S.src === 'mic') stopMic();
+  if (S.src === 'maker') smStop();
+  S.src = src;
+  S.mic = src !== 'tone';
+  micLog = null;
+  for (const [id, s] of [['tTone', 'tone'], ['tMic', 'mic'], ['tMaker', 'maker']]) $(id).classList.toggle('on', s === src);
+  $('micBox').classList.toggle('show', src === 'mic');
+  $('makerBox').classList.toggle('show', src === 'maker');
+  $('toneBox').style.opacity = src === 'tone' ? '' : '0.45';
+  if (src === 'tone') { S.amp = 1; setFreq(S.freq, true); }
+  if (src === 'maker') smStart();
   updateTone();
-});
+}
+$('tTone').addEventListener('click', () => setSource('tone'));
+$('tMic').addEventListener('click', () => setSource('mic'));
+$('tMaker').addEventListener('click', () => setSource('maker'));
 $('tHear').addEventListener('click', () => {
   S.hear = !S.hear; $('tHear').classList.toggle('on', S.hear);
   $('tHear').textContent = S.hear ? '🔊 Hear tone' : '🔈 Hear tone';
@@ -699,7 +1040,9 @@ function buildGallery() {
     el.title = `Pattern (${md.n}, ${md.m}) ${md.s > 0 ? '+' : '−'}`;
     el.append(c, lab);
     el.addEventListener('click', () => {
-      if (S.mic) $('tTone').click();
+      if (S.src === 'mic') setSource('tone');
+      if (S.src === 'maker' && $('smFollow').value === 'pitch') { smSetPitch(md.f); return; }
+      if (S.src === 'maker') setSource('tone');
       setFreq(md.f, true);
     });
     gal.append(el);
@@ -717,7 +1060,8 @@ function frame(t) {
   if (t - fpsT > 500) { $('roFps').textContent = Math.round(frames * 1000 / (t - fpsT)); frames = 0; fpsT = t; }
   lastT = t;
 
-  if (S.mic) readMic();
+  if (S.src === 'mic') readMic();
+  else if (S.src === 'maker') readMaker();
   else S.amp = 1;
 
   if (S.mic) { $('freq').value = fToSlider(S.freq); $('freqNum').value = Math.round(S.freq); highlightGallery(); }
