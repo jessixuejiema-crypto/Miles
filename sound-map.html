@@ -1,0 +1,348 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>IPA Sound Map</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Gentium+Book+Plus:wght@400;700&family=Geist:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday: a phonetics lab instrument you play with a finger
+   IDEA the IPA chart itself, turned into a playable surface: the vowel trapezoid and consonant grid are touch pads
+   PICTURE two pads, vowel quadrilateral + consonant grid, each with a glowing knob that blends nearby sounds
+   COLOUR graphite ground at night / paper white by day, ink, violet knob, amber for the nearest symbol
+   TYPE Gentium Book Plus for IPA symbols, Geist for interface
+   LAYOUT laptop: title row with controls, pads side by side; phone: title, controls, vowel pad, consonant pad */
+:root{color-scheme:light dark;
+--bg:light-dark(#f6f6f4,#16171b);--pad:light-dark(#ffffff,#1f2127);--ink:light-dark(#17181c,#eceef3);--mute:light-dark(#6b6e78,#8d919c);
+--line:light-dark(#dcdde2,#30333b);--guide:light-dark(#c9cbd3,#3a3e48);--knob:#7b6cf6;--knob2:light-dark(#5b4ce0,#a69cff);--hot:light-dark(#c45a00,#ffb547);--chip:light-dark(#efeefc,#2a2840)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 Geist,system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+.wrap{max-width:1280px;margin:0 auto;padding-block:20px 40px;padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px))}
+header{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:12px 28px;margin-bottom:16px}
+h1{font-size:clamp(28px,4vw,40px);line-height:1.05;letter-spacing:-.02em;margin:0;font-weight:600}
+.sub{color:var(--mute);margin:6px 0 0;max-width:60ch}
+.ctl{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center}
+.ctl label{display:flex;align-items:center;gap:10px;font-weight:500;white-space:nowrap}
+.ctl output{font-variant-numeric:tabular-nums;color:var(--knob2);min-width:4.5em;text-align:right}
+input[type=range]{-webkit-appearance:none;appearance:none;width:150px;height:28px;background:transparent}
+input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:var(--line)}
+input[type=range]::-moz-range-track{height:6px;border-radius:3px;background:var(--line)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;border-radius:50%;background:var(--knob);margin-top:-8px;border:3px solid var(--pad)}
+input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;background:var(--knob);border:3px solid var(--pad)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--pad)}
+.seg button{border:0;background:none;color:var(--ink);font:inherit;padding:8px 12px;min-height:38px;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--knob);color:#fff}
+.grid{display:grid;grid-template-columns:minmax(0,1fr);gap:18px}
+@media(min-width:1000px){.grid{grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr)}}
+.card{background:var(--pad);border:1px solid var(--line);border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.top h2{margin:0;font-size:17px;font-weight:600}
+.btn{border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit;font-weight:500;padding:7px 12px;border-radius:9px;cursor:pointer;min-height:36px}
+.btn:hover{border-color:var(--knob)}
+.read{display:flex;gap:14px;align-items:center;min-height:64px}
+.big{font:400 46px/1 "Gentium Book Plus",Gentium,"Doulos SIL","Charis SIL",serif;min-width:1.6em;text-align:center;color:var(--hot)}
+.desc{display:flex;flex-direction:column;gap:5px}
+.desc b{font-weight:600}
+.chips{display:flex;flex-wrap:wrap;gap:5px}
+.chips span{background:var(--chip);border-radius:6px;padding:1px 7px;font-size:13px;white-space:nowrap}
+.chips i{font:normal 16px "Gentium Book Plus",serif;margin-right:3px}
+.map{position:relative;border-radius:12px;background:var(--bg);border:1px solid var(--line);user-select:none;-webkit-user-select:none}
+#vmap{aspect-ratio:4/3;max-height:520px;width:100%}
+#cmap{height:clamp(420px,62vw,560px)}
+.plane{position:absolute;touch-action:none;cursor:crosshair}
+#vmap .plane{inset:28px 12px 16px 74px}
+@media(min-width:1000px){#vmap{aspect-ratio:auto;flex:1;max-height:none;min-height:420px}}
+#cmap .plane{inset:24px 6px 6px 50px}
+.plane svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.mk{position:absolute;transform:translate(-50%,-50%);font:400 22px/1 "Gentium Book Plus",Gentium,"Doulos SIL",serif;pointer-events:none;transition:color .12s,transform .12s;white-space:nowrap}
+#cmap .mk{font-size:clamp(14px,2.1vw,20px)}
+#cmap .mk.sm{font-size:clamp(12px,1.6vw,16px)}
+.mk.on{color:var(--hot);transform:translate(-50%,-50%) scale(1.35);font-weight:700}
+.knob{position:absolute;width:26px;height:26px;margin:-13px 0 0 -13px;border-radius:50%;background:color-mix(in srgb,var(--knob) 45%,transparent);border:2.5px solid var(--knob);pointer-events:none;box-shadow:0 0 0 6px color-mix(in srgb,var(--knob) 14%,transparent)}
+.knob.live{animation:pulse .5s ease-in-out infinite alternate}
+@keyframes pulse{to{box-shadow:0 0 0 12px color-mix(in srgb,var(--knob) 8%,transparent)}}
+@media(prefers-reduced-motion:reduce){.knob.live{animation:none}}
+.lab{position:absolute;color:var(--mute);font-size:12px;white-space:nowrap;pointer-events:none;line-height:1}
+.note{color:var(--mute);font-size:13px;margin:0}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div>
+    <h1>IPA sound map</h1>
+    <p class="sub">Drag across the vowel pad or tap the consonant chart. Every IPA symbol is a point; the nearer you are to one, the more it sounds like it.</p>
+  </div>
+  <div class="ctl">
+    <label for="pitch">Pitch <input id="pitch" type="range" min="70" max="320" value="130"><output id="pv">130 Hz</output></label>
+    <div class="seg" id="mode" role="group" aria-label="Consonant playback">
+      <button data-m="CV" aria-pressed="true">C + vowel</button><button data-m="VCV" aria-pressed="false">vowel C vowel</button><button data-m="C" aria-pressed="false">C alone</button>
+    </div>
+  </div>
+</header>
+
+<div class="grid">
+  <section class="card">
+    <div class="top"><h2>Vowels · mouth shape</h2><button class="btn" id="vtour">Play all 28</button></div>
+    <div class="read"><div class="big" id="vbig">ɑ</div><div class="desc"><b id="vname"></b><div class="chips" id="vchips"></div></div></div>
+    <div class="map" id="vmap"><div class="plane" id="vplane"><svg id="vsvg"></svg><div class="knob" id="vknob"></div></div></div>
+    <p class="note" id="vf"></p>
+  </section>
+  <section class="card">
+    <div class="top"><h2>Consonants · where and how</h2><button class="btn" id="ctour">Play all</button></div>
+    <div class="read"><div class="big" id="cbig">ʒ</div><div class="desc"><b id="cname"></b><div class="chips" id="cchips"></div></div></div>
+    <div class="map" id="cmap"><div class="plane" id="cplane"><svg id="csvg"></svg><div class="knob" id="cknob"></div></div></div>
+    <p class="note">Left of each pair is voiceless, right is voiced. Consonants are followed by the vowel picked on the vowel pad (<span id="sylv">ɑ</span>).</p>
+  </section>
+</div>
+</div>
+
+<script>
+{
+/*SYNTH*/
+const DEFP={f0:130,AV:0,AH:0,AF:0,AB:0,TR:0,TRr:26,F1:700,F2:1200,F3:2500,F4:3300,F5:3750,B1:80,B2:100,B3:150,B4:250,B5:300,FZ:270,FF:4000,FB:2000};
+const KEYS=Object.keys(DEFP);
+function Synth(sr){
+  const mk=()=>({a:0,b:0,c:0,y1:0,y2:0});
+  const R=[mk(),mk(),mk(),mk(),mk()],NP=mk(),NZ={a:1,b:0,c:0,x1:0,x2:0},BP={b0:0,b2:0,a1:0,a2:0,x1:0,x2:0,y1:0,y2:0};
+  const T=1/sr,ny=sr*.45;
+  function setR(r,f,bw){f=Math.min(f,ny);const q=Math.exp(-Math.PI*bw*T);r.c=-q*q;r.b=2*q*Math.cos(2*Math.PI*f*T);r.a=1-r.b-r.c}
+  function setBP(f,bw){f=Math.min(f,ny);const w=2*Math.PI*f*T,al=Math.sin(w)/(2*Math.max(.3,f/bw)),a0=1+al;BP.b0=al/a0;BP.b2=-al/a0;BP.a1=-2*Math.cos(w)/a0;BP.a2=(1-al)/a0}
+  setR(NP,270,100);
+  const S={P:{...DEFP},T:{...DEFP},tl:null,t:0,ph:0,gp:0,trp:0,hp:0,hx:0,lp:0};
+  function frameAt(tl,t){const K=tl.k;if(t>=K[K.length-1].t)return K[K.length-1].p;let i=1;while(K[i].t<t)i++;const A=K[i-1],B=K[i],u=(t-A.t)/Math.max(1e-6,B.t-A.t),o={};for(const k of KEYS)o[k]=A.p[k]+(B.p[k]-A.p[k])*u;return o}
+  S.play=function(keys){S.tl={k:keys};S.t=0};
+  S.render=function(out,n){
+    const BL=32,al=1-Math.exp(-BL*T/.02);
+    for(let s0=0;s0<n;s0+=BL){
+      let P=S.P;
+      if(S.tl){S.P=P=frameAt(S.tl,S.t);S.t+=BL*T;if(S.t>S.tl.k[S.tl.k.length-1].t){S.tl=null;S.T={...P,AV:0,AH:0,AF:0,AB:0};if(S.onend)S.onend()}}
+      else{for(const k of KEYS)P[k]+=(S.T[k]-P[k])*al}
+      setR(R[0],P.F1,P.B1);setR(R[1],P.F2,P.B2);setR(R[2],P.F3,P.B3);setR(R[3],P.F4,P.B4);setR(R[4],P.F5,P.B5);
+      {const q=Math.exp(-Math.PI*100*T),c=-q*q,b=2*q*Math.cos(2*Math.PI*Math.min(P.FZ,ny)*T),a=1-b-c;NZ.a=1/a;NZ.b=-b/a;NZ.c=-c/a}
+      setBP(P.FF,P.FB);
+      const f0=P.f0,vg=sr/(f0*4)*.9,e=Math.min(n,s0+BL);
+      for(let i=s0;i<e;i++){
+        S.ph+=f0*T*(1+.004*Math.sin(S.trp*.21));if(S.ph>=1)S.ph-=1;
+        const ph=S.ph,g=ph<.4?.5-.5*Math.cos(Math.PI*ph/.4):ph<.56?Math.cos(Math.PI*(ph-.4)/.32):0;
+        const dg=g-S.gp;S.gp=g;
+        S.trp+=2*Math.PI*P.TRr*T;const m=.5+.5*Math.sin(S.trp),av=P.AV*(1-P.TR*m*m);
+        const w1=Math.random()*2-1,w2=Math.random()*2-1;
+        S.lp+=(w1-S.lp)*.5;
+        let x=dg*vg*av+S.lp*(P.AH*.9+.06*av*g);
+        const y=NP.a*x+NP.b*NP.y1+NP.c*NP.y2;NP.y2=NP.y1;NP.y1=y;
+        x=NZ.a*y+NZ.b*NZ.x1+NZ.c*NZ.x2;NZ.x2=NZ.x1;NZ.x1=y;
+        for(let r=0;r<5;r++){const q=R[r],z=q.a*x+q.b*q.y1+q.c*q.y2;q.y2=q.y1;q.y1=z;x=z}
+        const bp=BP.b0*w2+BP.b2*BP.x2-BP.a1*BP.y1-BP.a2*BP.y2;BP.x2=BP.x1;BP.x1=w2;BP.y2=BP.y1;BP.y1=bp;
+        S.hp=.6*(S.hp+w2-S.hx);S.hx=w2;
+        out[i]=x*.05+(bp*P.AF*1.4+S.hp*P.AB*.5)*.5;
+      }
+    }
+  };
+  return S;
+}
+/* consonant timeline */
+const PLACE=[[250,800,2200,1200,2500,.3,.5,1000,900],[250,1100,2300,7000,5000,.22,.8,1100,1500],[250,1500,2600,7500,5000,.24,.8,1400,4500],[250,1750,2700,5800,1800,1,.05,1700,4000],[250,2000,2500,3200,1600,.9,.03,2000,3000],[250,1650,1900,2600,1400,.75,.03,1800,2700],[250,2250,3000,3900,1500,.5,.05,2600,3500],[300,1600,2300,1900,1100,.45,.05,3000,1800],[450,1150,2400,1300,900,.5,.05,3200,1300],[700,1000,2500,1100,1200,.35,.1,3200,1100],[500,1500,2500,1500,3000,0,0,3000,1500]];
+const place=c=>{const i=Math.max(0,Math.min(9,Math.floor(c))),u=Math.max(0,Math.min(1,c-i));return PLACE[i].map((v,k)=>v+(PLACE[i+1][k]-v)*u)};
+const DEFS={close:0,vbar:0,burst:0,burstF:2000,asp:0,con:0,cAV:0,cAF:0,cAH:0,broad:0,fricF:4000,fricB:2000,nas:0,nz:270,trill:0,trillRate:26,F1c:250,F2c:1500,F3c:2500,vl:0,trans:.05,click:0,clickF:2000,eject:0,impl:0,glot:0};
+function makeSpec(m,col,vd,o){
+  const P=place(col),fA=P[5];
+  const s={...DEFS,F1c:P[0],F2c:P[1],F3c:P[2],fricF:P[3],fricB:P[4],broad:P[6],nz:P[7],burstF:P[8],vl:col>=9?.25+(col-9)*.75:0};
+  const A=x=>Object.assign(s,x);
+  if(m=='plo')A({close:.075,vbar:vd?.3:0,burst:col>=9.5?0:col<.5?.55:.9,asp:vd?0:.055,trans:.045,glot:col>=9.5?1:0});
+  if(m=='nas')A({con:.13,cAV:.8,nas:1,F1c:260,trans:.04});
+  if(m=='tri')A({con:.22,cAV:.9,trill:.95,trillRate:col<.5?20:col>7?32:27,F1c:420,cAF:col>7?.12:0});
+  if(m=='tap')A({close:.024,vbar:.4,F1c:330,trans:.03});
+  if(m=='fri'){A({con:.17,cAF:vd?fA*.45:fA,cAV:vd?.55:0,F1c:col>8.5?700:col>7.5?500:330});if(col>=9.5)A({cAF:0,cAH:vd?.45:.8,cAV:vd?.4:0});else if(col>=8.5)A({cAH:.25})}
+  if(m=='lfr')A({con:.17,cAF:vd?.3:.6,cAV:vd?.5:0,fricF:4500,fricB:3500,broad:.25,F1c:300,F2c:1500,F3c:2600});
+  if(m=='apr')A({con:.09,cAV:.85,trans:.12});
+  if(m=='lap')A({con:.11,cAV:.8,trans:.07});
+  if(m=='aff')A({close:.06,vbar:vd?.3:0,burst:.6,con:.1,cAF:vd?fA*.45:fA,cAV:vd?.5:0,trans:.04});
+  if(m=='imp')A({close:.075,vbar:.45,impl:1,burst:.35,trans:.04});
+  if(m=='ejc')A({close:.08,burst:1.3,eject:.075,glot:1,trans:.03});
+  if(m=='clk')A({close:.06,click:1,trans:.025});
+  return A(o||{});
+}
+function buildKeys(s,V,mode,f0){
+  const K=[];let t=0,S={...DEFP,f0:f0*1.04};
+  const set=c=>{Object.assign(S,c);K.length=0;K.push({t:0,p:{...S}})};
+  const go=(dt,c)=>{Object.assign(S,c||{});t+=Math.max(.001,dt);K.push({t,p:{...S}})};
+  const Vp={F1:V[0],F2:V[1],F3:V[2],B2:100,B3:150,FZ:270};
+  const vl=s.vl,mx=(a,b)=>a+(b-a)*vl;
+  const Cp={F1:mx(s.F1c,V[0]),F2:mx(s.F2c,V[1]),F3:mx(s.F3c,V[2])};
+  const nasal={FZ:270+(s.nz-270)*s.nas,B2:100+250*s.nas,B3:150+300*s.nas};
+  const solo=mode=='C';
+  if(mode=='VCV'){set(Vp);go(.03,{AV:1});go(.17,{f0:f0});
+    if(s.glot&&s.close)go(.012,{AV:0});else go(Math.max(.05,s.trans),{...Cp,AV:s.close>.01?.8:Math.max(.35,s.cAV),...nasal})}
+  else set({...Cp,...nasal});
+  if(s.close>.004){go(.008,{F1:200,AV:s.vbar,AF:0,AH:0,AB:0,...nasal});go(s.close-.008,{AV:s.vbar*(1+s.impl),f0:s.impl?f0*.85:S.f0})}
+  if(s.burst>.02){go(.001,{AF:s.burst,AB:s.burst*.25,FF:s.burstF,FB:s.burstF*.8});go(.012,{AF:s.burst*.25,AB:0});go(.005,{AF:0})}
+  if(s.click>.02){go(.001,{AF:2.6,AB:.8,FF:s.clickF,FB:s.clickF*.35,AV:0});go(.007,{AF:0,AB:0});go(.03)}
+  if(s.con>.004){const d=solo?Math.max(.25,s.con*1.8):s.con;
+    go(.02,{...Cp,AV:s.cAV,AF:s.cAF,AB:s.broad*s.cAF,AH:s.cAH,FF:s.fricF,FB:s.fricB,TR:s.trill,TRr:s.trillRate,...nasal});go(d-.035)}
+  if(s.asp>.004){go(.004,{AV:0,AF:0,AB:0,AH:.6});go(s.asp,{AH:.45,F1:(Cp.F1+V[0])/2,F2:(Cp.F2+V[1])/2,F3:(Cp.F3+V[2])/2})}
+  if(s.eject>.004){go(.003,{AV:0,AF:0,AH:0,AB:0});go(s.eject)}
+  if(solo){go(.05,{AV:0,AF:0,AH:0,AB:0,TR:0});go(.05);return K}
+  go(s.glot||s.close?.006:.02,{AV:1,AF:0,AB:0,AH:0,TR:0,f0:f0*1.03});
+  go(s.trans,{...Vp});go(.26,{f0:f0*.92});go(.1,{AV:0});go(.04);
+  return K;
+}
+/*END*/
+
+/* ---------- data ---------- */
+const VROWS={c:0,nc:.17,cm:1/3,m:.5,om:2/3,no:.83,o:1};
+const fx=y=>.42*y;
+const V=[
+ ['i','c','f',0,[280,2250,2900],'close front unrounded'],['y','c','f',1,[280,1900,2200],'close front rounded'],
+ ['ɨ','c','c',0,[310,1650,2400],'close central unrounded'],['ʉ','c','c',1,[310,1450,2200],'close central rounded'],
+ ['ɯ','c','b',0,[320,1250,2400],'close back unrounded'],['u','c','b',1,[300,750,2300],'close back rounded'],
+ ['ɪ','nc','nf',0,[390,1950,2550],'near-close front unrounded'],['ʏ','nc','nf',1,[380,1650,2250],'near-close front rounded'],['ʊ','nc','nb',1,[420,1000,2350],'near-close back rounded'],
+ ['e','cm','f',0,[400,2100,2700],'close-mid front unrounded'],['ø','cm','f',1,[400,1650,2300],'close-mid front rounded'],
+ ['ɘ','cm','c',0,[420,1550,2450],'close-mid central unrounded'],['ɵ','cm','c',1,[420,1350,2350],'close-mid central rounded'],
+ ['ɤ','cm','b',0,[460,1150,2450],'close-mid back unrounded'],['o','cm','b',1,[420,820,2400],'close-mid back rounded'],
+ ['ə','m','c',-1,[500,1500,2500],'mid central (schwa)'],
+ ['ɛ','om','f',0,[580,1850,2600],'open-mid front unrounded'],['œ','om','f',1,[580,1550,2400],'open-mid front rounded'],
+ ['ɜ','om','c',0,[590,1450,2500],'open-mid central unrounded'],['ɞ','om','c',1,[590,1300,2400],'open-mid central rounded'],
+ ['ʌ','om','b',0,[620,1200,2550],'open-mid back unrounded'],['ɔ','om','b',1,[590,900,2450],'open-mid back rounded'],
+ ['æ','no','f',-1,[700,1700,2550],'near-open front unrounded'],['ɐ','no','c',-1,[720,1350,2500],'near-open central'],
+ ['a','o','f',0,[800,1550,2550],'open front unrounded'],['ɶ','o','f',1,[780,1350,2400],'open front rounded'],
+ ['ɑ','o','b',0,[760,1150,2600],'open back unrounded'],['ɒ','o','b',1,[700,950,2500],'open back rounded']
+].map(([s,r,c,rd,F,name])=>{const y=VROWS[r];let x=c=='f'?fx(y):c=='b'?1:c=='c'?(fx(y)+1)/2:c=='nf'?fx(y)+.13:.87;
+  if(rd>=0)x+=rd?.045:-.045;return{s,F,name,u:.06+.88*x,v:.04+.92*y}});
+
+const COLS=['bilabial','labiodental','dental','alveolar','postalveolar','retroflex','palatal','velar','uvular','pharyngeal','glottal'];
+const CSH=['Bil','Lab','Den','Alv','Post','Retr','Pal','Vel','Uvu','Phar','Glot'];
+const ROWS=['plosive','nasal','trill','tap','fricative','lateral fricative','approximant','lateral approximant','affricate','implosive','ejective','click','other'];
+const RSH=['Plosive','Nasal','Trill','Tap','Fricative','Lat. fric','Approx','Lat. appr','Affricate','Implosive','Ejective','Click','Other'];
+const MK=['plo','nas','tri','tap','fri','lfr','apr','lap','aff','imp','ejc','clk'];
+const pairs=(r,list)=>list.map(([a,b,c])=>[[a,c,r,0],[b,c,r,1]]).flat().filter(x=>x[0]);
+const APR={'ʋ':[330,1300,2300],'ɹ':[330,1150,1550],'ɻ':[330,1250,1450],'j':[260,2250,3000],'ɰ':[330,1100,2400],'l':[350,1100,2700],'ɭ':[350,1200,2100],'ʎ':[280,2000,2800],'ʟ':[350,900,2300],'w':[280,650,2200],'ʍ':[280,650,2200],'ɥ':[260,1900,2200],'ɺ':[350,1150,2700]};
+const C=[
+ ...pairs(0,[['p','b',0],['t','d',3],['ʈ','ɖ',5],['c','ɟ',6],['k','ɡ',7],['q','ɢ',8],['ʔ','',10]]),
+ ...['m0','ɱ1','n3','ɳ5','ɲ6','ŋ7','ɴ8'].map(x=>[x[0],+x.slice(1),1,1]),
+ ...['ʙ0','r3','ʀ8'].map(x=>[x[0],+x.slice(1),2,1]),
+ ...['ⱱ1','ɾ3','ɽ5'].map(x=>[x[0],+x.slice(1),3,1]),
+ ...pairs(4,[['ɸ','β',0],['f','v',1],['θ','ð',2],['s','z',3],['ʃ','ʒ',4],['ʂ','ʐ',5],['ç','ʝ',6],['x','ɣ',7],['χ','ʁ',8],['ħ','ʕ',9],['h','ɦ',10]]),
+ ...pairs(5,[['ɬ','ɮ',3]]),
+ ...['ʋ1','ɹ3','ɻ5','j6','ɰ7'].map(x=>[x[0],+x.slice(1),6,1]),
+ ...['l3','ɭ5','ʎ6','ʟ7'].map(x=>[x[0],+x.slice(1),7,1]),
+ ['p͡f',1,8,0,{sm:1}],['t͡s',3,8,0,{sm:1,d:'ʦ'}],['d͡z',3,8,1,{sm:1,d:'ʣ'}],['t͡ʃ',4,8,0,{sm:1,d:'ʧ'}],['d͡ʒ',4,8,1,{sm:1,d:'ʤ'}],['t͡ɕ',5.5,8,0,{sm:1,d:'ʨ',o:{fricF:3600,fricB:1800}}],['d͡ʑ',5.5,8,1,{sm:1,d:'ʥ',o:{fricF:3600,fricB:1800}}],['k͡x',7,8,0,{sm:1}],
+ ...['ɓ0','ɗ3','ʄ6','ɠ7','ʛ8'].map(x=>[x[0],+x.slice(1),9,1]),
+ ['pʼ',0,10,0,{sm:1}],['tʼ',3,10,0,{sm:1}],['sʼ',3,10,1,{sm:1,n:'alveolar ejective fricative',m:'fri',o:{cAV:0,cAF:1,eject:.075,glot:1,con:.14}}],['kʼ',7,10,0,{sm:1}],['qʼ',8,10,0,{sm:1}],
+ ['ʘ',0,11,-1,{n:'bilabial click',o:{clickF:900}}],['ǀ',2,11,-1,{n:'dental click',o:{clickF:4500}}],['ǁ',3.5,11,-1,{n:'alveolar lateral click',o:{clickF:2600}}],['ǃ',4.5,11,-1,{n:'postalveolar click',o:{clickF:1500}}],['ǂ',6,11,-1,{n:'palatal click',o:{clickF:3200}}],
+ ['ʍ',0,12,0,{n:'voiceless labial-velar fricative',m:'apr',o:{cAV:0,cAH:.6,cAF:.15,broad:.6,fricF:1200}}],['w',0,12,1,{n:'voiced labial-velar approximant',m:'apr'}],
+ ['ɺ',3,12,1,{n:'alveolar lateral flap',m:'tap',o:{F2c:1150}}],['ɕ',5.5,12,0,{n:'voiceless alveolo-palatal fricative',m:'fri',o:{fricF:3600,fricB:1800,cAF:.9,F2c:2200}}],['ʑ',5.5,12,1,{n:'voiced alveolo-palatal fricative',m:'fri',o:{fricF:3600,fricB:1800,cAF:.4,F2c:2200}}],
+ ['ɥ',6.5,12,1,{n:'labial-palatal approximant',m:'apr'}],['ɧ',7.5,12,-1,{n:'sj-sound (Swedish)',m:'fri',o:{fricF:2400,fricB:2500,cAF:.6,broad:.3}}],
+ ['ʜ',9,12,0,{n:'voiceless epiglottal fricative',m:'fri',o:{trill:.4,trillRate:24}}],['ʢ',9,12,1,{n:'voiced epiglottal fricative',m:'fri',o:{trill:.4,trillRate:24}}],['ʡ',10,12,-1,{n:'epiglottal plosive',m:'plo',col:9}]
+].map(([s,col,row,vd,x={}])=>{
+  const m=x.m||MK[row],v=vd>0,a=APR[s];
+  const o={...(a?{F1c:a[0],F2c:a[1],F3c:a[2]}:{}),...(x.o||{})};
+  const spec=makeSpec(m,x.col??col,v,o);
+  const name=x.n||`${row==2||row==3||row==6||row==7||row==9||(row==1)?'':v?'voiced ':'voiceless '}${COLS[col]} ${ROWS[row]}`.replace('glottal plosive','glottal stop').replace('alveolar tap','alveolar tap / flap');
+  return{s,d:x.d||s,sm:x.sm,spec,name,u:(col+.5+(vd<0?0:vd?.27:-.27))/11,v:(row+.5)/13};
+});
+
+/* ---------- audio ---------- */
+let ac=null,syn=null,hold=false,tourId=0;
+const pitchEl=document.getElementById('pitch');
+function audio(){
+  if(ac){if(ac.state!='running')ac.resume();return}
+  const AC=window.AudioContext||window.webkitAudioContext;ac=new AC();syn=Synth(ac.sampleRate);
+  const sp=ac.createScriptProcessor(1024,1,1);sp.onaudioprocess=e=>syn.render(e.outputBuffer.getChannelData(0),e.outputBuffer.length);
+  const comp=ac.createDynamicsCompressor();comp.threshold.value=-14;comp.ratio.value=6;const g=ac.createGain();g.gain.value=1.4;
+  sp.connect(comp);comp.connect(g);g.connect(ac.destination);ac.resume();
+}
+const f0=()=>+pitchEl.value;
+let mode='CV';
+
+/* ---------- maps ---------- */
+function blend(pts,u,v,el,pw){
+  const r=el.getBoundingClientRect(),W=r.width,H=r.height;
+  const d=pts.map(p=>Math.hypot((p.u-u)*W,(p.v-v)*H));
+  let iMin=0;d.forEach((x,i)=>{if(x<d[iMin])iMin=i});
+  const w=d.map(x=>1/(x**pw+1e-3));const ord=d.map((x,i)=>i).sort((a,b)=>d[a]-d[b]).slice(0,6);
+  if(d[iMin]<7)return{near:iMin,w:[[iMin,1]]};
+  const sum=ord.reduce((a,i)=>a+w[i],0);
+  return{near:iMin,w:ord.map(i=>[i,w[i]/sum]).filter(x=>x[1]>.02)};
+}
+function drawMarks(plane,pts){pts.forEach(p=>{const e=document.createElement('span');e.className='mk'+(p.sm?' sm':'');e.textContent=p.d||p.s;e.style.left=p.u*100+'%';e.style.top=p.v*100+'%';plane.appendChild(e);p.el=e})}
+const chips=(el,pts,w)=>{el.innerHTML='';w.forEach(([i,x])=>{const c=document.createElement('span'),k=document.createElement('i');k.textContent=pts[i].d||pts[i].s;c.append(k,Math.round(x*100)+'%');el.appendChild(c)})};
+function setOn(pts,i){pts.forEach((p,j)=>p.el.classList.toggle('on',i==j))}
+
+/* vowel pad */
+const vplane=document.getElementById('vplane'),vknob=document.getElementById('vknob');
+{const s=document.getElementById('vsvg'),X=x=>.06+.88*x,Y=y=>.04+.92*y,P=(x,y)=>`${X(x)*100},${Y(y)*100}`;
+ s.setAttribute('viewBox','0 0 100 100');s.setAttribute('preserveAspectRatio','none');
+ const L=(a,b)=>`<line x1="${a.split(',')[0]}" y1="${a.split(',')[1]}" x2="${b.split(',')[0]}" y2="${b.split(',')[1]}" stroke="var(--guide)" stroke-width="1.2" vector-effect="non-scaling-stroke"/>`;
+ s.innerHTML=L(P(0,0),P(1,0))+L(P(1,0),P(1,1))+L(P(1,1),P(.42,1))+L(P(.42,1),P(0,0))+L(P(.5,0),P(.71,1))+L(P(fx(1/3),1/3),P(1,1/3))+L(P(fx(2/3),2/3),P(1,2/3));
+ const lab=(t,l,tp,st)=>{const e=document.createElement('span');e.className='lab';e.textContent=t;e.style.cssText=`left:${l};top:${tp};${st||''}`;document.getElementById('vmap').appendChild(e)};
+ lab('front','74px','8px');lab('central','calc(74px + (100% - 86px) * .53)','8px','transform:translateX(-50%)');lab('back','auto','8px','right:14px');
+ [['close',0],['close-mid',1/3],['open-mid',2/3],['open',1]].forEach(([t,y])=>{const e=document.createElement('span');e.className='lab';e.textContent=t;e.style.cssText=`left:-66px;top:${Y(y)*100}%;transform:translateY(-50%)`;vplane.appendChild(e)});
+}
+drawMarks(vplane,V);
+let vPos={u:V[26].u,v:V[26].v},vF=V[26].F.slice();
+function vAt(u,v,sound){
+  vPos={u,v};vknob.style.left=u*100+'%';vknob.style.top=v*100+'%';
+  const b=blend(V,u,v,vplane,3);vF=[0,1,2].map(k=>b.w.reduce((a,[i,x])=>a+V[i].F[k]*x,0));
+  setOn(V,b.near);
+  document.getElementById('vbig').textContent=V[b.near].s;document.getElementById('sylv').textContent=V[b.near].s;
+  document.getElementById('vname').textContent=(b.w.length==1?'':'near ')+V[b.near].name;
+  chips(document.getElementById('vchips'),V,b.w);
+  document.getElementById('vf').textContent=`Formants F1 ${Math.round(vF[0])} Hz · F2 ${Math.round(vF[1])} Hz · F3 ${Math.round(vF[2])} Hz. Up = closer jaw, left = tongue forward.`;
+  if(sound&&syn){Object.assign(syn.T,{F1:vF[0],F2:vF[1],F3:vF[2],B1:60+vF[0]*.05,f0:f0(),AV:hold?1:0,AF:0,AB:0,AH:0,TR:0,FZ:270,B2:100,B3:150})}
+}
+const pos=(e,el)=>{const r=el.getBoundingClientRect();return[Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),Math.max(0,Math.min(1,(e.clientY-r.top)/r.height))]};
+vplane.addEventListener('pointerdown',e=>{audio();tourId++;vplane.setPointerCapture(e.pointerId);hold=true;syn.tl=null;vknob.classList.add('live');vAt(...pos(e,vplane),true)});
+vplane.addEventListener('pointermove',e=>{if(hold)vAt(...pos(e,vplane),true)});
+const vUp=()=>{if(!hold)return;hold=false;vknob.classList.remove('live');if(syn)syn.T.AV=0};
+vplane.addEventListener('pointerup',vUp);vplane.addEventListener('pointercancel',vUp);
+
+/* consonant pad */
+const cplane=document.getElementById('cplane'),cknob=document.getElementById('cknob'),cmap=document.getElementById('cmap');
+{const s=document.getElementById('csvg');s.setAttribute('viewBox','0 0 100 100');s.setAttribute('preserveAspectRatio','none');let h='';
+ for(let i=1;i<11;i++)h+=`<line x1="${i/11*100}" y1="0" x2="${i/11*100}" y2="100" stroke="var(--line)" vector-effect="non-scaling-stroke"/>`;
+ for(let j=1;j<13;j++)h+=`<line x1="0" y1="${j/13*100}" x2="100" y2="${j/13*100}" stroke="${j==8?'var(--guide)':'var(--line)'}" stroke-width="${j==8?1.5:1}" vector-effect="non-scaling-stroke"/>`;
+ s.innerHTML=h;
+ CSH.forEach((t,i)=>{const e=document.createElement('span');e.className='lab';e.textContent=t;e.title=COLS[i];e.style.cssText=`top:7px;left:calc(50px + (100% - 56px) * ${(i+.5)/11});transform:translateX(-50%)`;cmap.appendChild(e)});
+ RSH.forEach((t,j)=>{const e=document.createElement('span');e.className='lab';e.textContent=t;e.style.cssText=`left:6px;top:calc(24px + (100% - 30px) * ${(j+.5)/13});transform:translateY(-50%);max-width:44px;white-space:normal;font-size:11px`;cmap.appendChild(e)});
+}
+drawMarks(cplane,C);
+const SPK=Object.keys(DEFS);
+let cLast=-1,cTime=0,cDown=false;
+function cAt(u,v,sound,force){
+  cknob.style.left=u*100+'%';cknob.style.top=v*100+'%';
+  const b=blend(C,u,v,cplane,5),c=C[b.near];setOn(C,b.near);
+  document.getElementById('cbig').textContent=c.s;document.getElementById('cname').textContent=(b.w.length==1?'':'near ')+c.name;
+  chips(document.getElementById('cchips'),C,b.w);
+  if(!sound||!syn)return;
+  const now=performance.now();if(!force&&(b.near==cLast&&now-cTime<700||now-cTime<220))return;
+  cLast=b.near;cTime=now;
+  const spec={};SPK.forEach(k=>spec[k]=b.w.reduce((a,[i,x])=>a+C[i].spec[k]*x,0));
+  hold=false;syn.play(buildKeys(spec,vF,mode,f0()));
+}
+cplane.addEventListener('pointerdown',e=>{audio();tourId++;cplane.setPointerCapture(e.pointerId);cDown=true;cknob.classList.add('live');cAt(...pos(e,cplane),true,true)});
+cplane.addEventListener('pointermove',e=>{if(cDown)cAt(...pos(e,cplane),true)});
+const cUp=()=>{cDown=false;cknob.classList.remove('live')};
+cplane.addEventListener('pointerup',cUp);cplane.addEventListener('pointercancel',cUp);
+
+/* tours */
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+document.getElementById('vtour').onclick=async()=>{audio();const id=++tourId;
+  for(const p of V){if(id!=tourId)return;vAt(p.u,p.v,false);syn.play([{t:0,p:{...syn.P,...{F1:vF[0],F2:vF[1],F3:vF[2],AV:0,AF:0,AH:0,AB:0,TR:0,FZ:270,B2:100,B3:150,f0:f0()}}},{t:.03,p:{...syn.P,F1:vF[0],F2:vF[1],F3:vF[2],AV:1,AF:0,AH:0,AB:0,TR:0,FZ:270,B2:100,B3:150,f0:f0()}},{t:.42,p:{...syn.P,F1:vF[0],F2:vF[1],F3:vF[2],AV:1,AF:0,AH:0,AB:0,TR:0,FZ:270,B2:100,B3:150,f0:f0()*.94}},{t:.52,p:{...syn.P,F1:vF[0],F2:vF[1],F3:vF[2],AV:0,AF:0,AH:0,AB:0,TR:0,FZ:270,B2:100,B3:150,f0:f0()*.94}}]);await wait(650)}};
+document.getElementById('ctour').onclick=async()=>{audio();const id=++tourId;
+  for(const p of C){if(id!=tourId)return;cAt(p.u,p.v,true,true);await wait(mode=='VCV'?1000:800)}};
+
+/* controls */
+pitchEl.oninput=()=>{document.getElementById('pv').textContent=pitchEl.value+' Hz';if(syn)syn.T.f0=f0()};
+document.querySelectorAll('#mode button').forEach(b=>b.onclick=()=>{mode=b.dataset.m;document.querySelectorAll('#mode button').forEach(x=>x.setAttribute('aria-pressed',x==b))});
+addEventListener('resize',()=>{});
+vAt(vPos.u,vPos.v,false);
+const z=C.find(c=>c.s=='ʒ');cAt(z.u,z.v,false);
+}
+</script>
+</body>
+</html>
