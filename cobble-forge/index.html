@@ -152,6 +152,13 @@
   .toast small { color: var(--muted); display: block; }
   @keyframes tin { from { transform: translateY(20px); opacity: 0; } }
   .muted { color: var(--muted); }
+  .cheatrow { display: flex; gap: 8px; margin: 6px 0 10px; }
+  .cheatrow input { flex: 1; min-width: 0; font: inherit; font-size: 16px; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--panel); color: var(--text); }
+  .cheatgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .path { list-style: none; padding: 0; margin: 8px 0; color: var(--text); font-size: 14px; }
+  .path li { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 5px 0; border-bottom: 1px solid var(--border); }
+  .path .mc { font-size: 12px; padding: 1px 6px; border-radius: 6px; background: var(--accent-soft); color: var(--accent); }
+  .qty { width: 70px; }
 </style>
 </head>
 <body>
@@ -160,6 +167,7 @@
   <span class="money" id="money">$0.00</span>
   <span class="stat" id="stats"></span>
   <span class="spacer"></span>
+  <button id="aiBtn" title="Let Claude invent recipes the game doesn't know">🤖 AI</button>
   <button id="themeBtn" title="Toggle theme">🌓</button>
   <button id="resetBtn">Reset</button>
 </header>
@@ -197,10 +205,28 @@
         <button data-tab="shop" class="on">Shop</button>
         <button data-tab="codex">Codex</button>
         <button data-tab="recipes">Recipes</button>
+        <button data-tab="cheat">Cheat</button>
       </div>
       <div id="tab-shop"></div>
       <div id="tab-codex" class="codex" hidden></div>
       <div id="tab-recipes" class="codex" hidden></div>
+      <div id="tab-cheat" hidden>
+        <form id="cheatForm">
+          <label for="cheatInput" style="font-weight:600">Type any item, get its recipe</label>
+          <div class="cheatrow">
+            <input id="cheatInput" placeholder="e.g. Grass, Robot, Pizza" autocomplete="off">
+            <button class="primary" type="submit">Find</button>
+          </div>
+        </form>
+        <div id="cheatOut" class="muted" style="font-size:13px">The game finds the path from Cobblestone. If no recipe exists yet, Claude invents one.</div>
+        <h3 style="font-size:13px;margin:16px 0 8px;color:var(--muted)">Quick cheats</h3>
+        <div class="cheatgrid">
+          <button data-cheat="money100">+$100</button>
+          <button data-cheat="money10k">+$10K</button>
+          <button data-cheat="cobble">+100 cobblestone</button>
+          <button data-cheat="unlock">Unlock all machines</button>
+        </div>
+      </div>
     </section>
   </div>
 </main>
@@ -384,6 +410,7 @@ function generateOutput(machineId, input) {
 }
 function emojiFor(name) {
   if (EMOJI[name]) return EMOJI[name];
+  if (state.emoji[name]) return state.emoji[name];
   const { base } = parseName(name);
   if (EMOJI[base]) return EMOJI[base];
   if (state.items[base]) return state.items[base].emoji;
@@ -413,6 +440,9 @@ function freshState() {
     slots: {},           // machine -> { input, t, dur }
     selected: "Cobblestone",
     earned: 0,
+    custom: {},          // "machine|input" -> output, invented by Claude for the Cheat tab
+    emoji: {},           // emoji Claude chose for its items
+    aiOff: false,
   };
 }
 let state = freshState();
@@ -420,6 +450,8 @@ try {
   const raw = localStorage.getItem(SAVE_KEY);
   if (raw) state = Object.assign(freshState(), JSON.parse(raw));
 } catch (e) { /* storage unavailable: start fresh */ }
+// a reload drops any in-flight AI request; those slots fall back on finish
+for (const sl of Object.values(state.slots)) sl.pending = false;
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(state)); } catch (e) {} }
 
 /* ---------------- Economy ---------------- */
@@ -437,6 +469,53 @@ function fmt(n) {
   return "$" + n.toFixed(2) + u[i];
 }
 function fmtTime(s) { return s < 10 ? s.toFixed(1) + "s" : Math.round(s) + "s"; }
+
+/* ---------------- AI recipe engine ----------------
+   When the game meets an item + machine it has no recipe for, it asks
+   Claude for the most logical result. Without Claude it uses the ladders. */
+let sampleFn = null, aiStatus = "connecting";
+(async () => {
+  try { sampleFn = window.claude && window.claude.use ? await window.claude.use("sample") : null; } catch (e) { sampleFn = null; }
+  aiStatus = sampleFn ? "ready" : "off";
+  dirty();
+})();
+setTimeout(() => { if (aiStatus === "connecting") { aiStatus = "off"; dirty(); } }, 11000);
+const aiOn = () => sampleFn && !state.aiOff && aiStatus !== "denied";
+
+function recipeFor(m, input) {
+  const key = m + "|" + input;
+  return state.known[key] || (R[m] && R[m][input]) || state.custom[key] || null;
+}
+function cleanName(n) {
+  n = String(n || "").replace(/[^\p{L}\p{N} '\-]/gu, "").replace(/\s+/g, " ").trim().slice(0, 40);
+  return n.replace(/\b\p{Ll}/gu, c => c.toUpperCase());
+}
+function cleanEmoji(e) {
+  const seg = [...new Intl.Segmenter().segment(String(e || "").trim())][0];
+  return seg && !/[\p{L}\p{N}]/u.test(seg.segment) ? seg.segment : "";
+}
+function aiFail(e) {
+  if (e && e.code === "not_granted") { aiStatus = "denied"; dirty(); }
+}
+const RULES = `You are the recipe engine of a crafting game. Machines turn exactly one item into one new item:
+Furnace (cooks with heat), Compressor (squeezes denser), Grinder (grinds into bits), Cutter (cuts and shapes),
+Smoother (smooths and polishes), Refiner (purifies, extracts essence), Burner (extreme heat, burning, combustion),
+Timer (sends the item into the future: ageing, growing, evolving, decaying).
+Examples: Furnace+Sand=Glass, Furnace+Stone=Basalt, Grinder+Gravel=Sand, Timer+Dirt=Grass, Timer+Worm=Butterfly,
+Compressor+Coal=Diamond, Cutter+Log=Planks, Refiner+Prism=Rainbow, Burner+Stick=Torch.
+Prefer real things and fun, surprising-but-logical answers. Names are 1-4 words, Title Case, a noun, never the same as the input.`;
+
+async function aiRecipe(m, input) {
+  const known = Object.keys(state.items).slice(-80).join(", ");
+  const out = await sampleFn.json(`${RULES}
+
+Machine: ${M[m].name}. Input item: "${input}".
+What is the single most logical result? Items already in the game: ${known}. Reuse one of those names only if it is clearly the right answer.
+Answer only JSON: {"output": "Item Name", "emoji": "one emoji"}`, { modelTier: "quick" });
+  const name = cleanName(out && out.output);
+  if (!name || name.toLowerCase() === input.toLowerCase()) throw { code: "bad_answer" };
+  return { name, emoji: cleanEmoji(out.emoji) };
+}
 
 /* ---------------- Actions ---------------- */
 function addItem(name, n = 1) { state.inv[name] = (state.inv[name] || 0) + n; }
@@ -464,7 +543,15 @@ function insert(machineId) {
   if (!name || !state.inv[name] || state.slots[machineId] || !state.owned[machineId]) return;
   removeItem(name, 1);
   const dur = machineTime(machineId);
-  state.slots[machineId] = { input: name, t: 0, dur };
+  const slot = { input: name, t: 0, dur, pending: false };
+  state.slots[machineId] = slot;
+  if (!recipeFor(machineId, name) && aiOn()) {
+    slot.pending = true;
+    aiRecipe(machineId, name)
+      .then(r => { slot.aiOut = r.name; slot.aiEmoji = r.emoji; })
+      .catch(aiFail)
+      .finally(() => { slot.pending = false; dirty(); });
+  }
   dirty();
 }
 
@@ -473,8 +560,12 @@ function finish(machineId) {
   delete state.slots[machineId];
   const input = slot.input;
   const key = machineId + "|" + input;
-  let out = state.known[key] || (R[machineId] && R[machineId][input]);
+  let out = recipeFor(machineId, input);
   let generated = false;
+  if (!out && slot.aiOut) {
+    out = slot.aiOut; generated = "ai";
+    if (slot.aiEmoji && !EMOJI[out] && !state.emoji[out]) state.emoji[out] = slot.aiEmoji;
+  }
   if (!out) { out = generateOutput(machineId, input); generated = true; }
   const isNewRecipe = !state.known[key];
   state.known[key] = out;
@@ -484,7 +575,7 @@ function finish(machineId) {
     state.items[out] = {
       value: valueFor(machineId, input, out),
       emoji: emojiFor(out),
-      gen: generated && !EMOJI[out],
+      gen: EMOJI[out] ? false : generated,
       from: key,
       order: Object.keys(state.items).length,
     };
@@ -564,6 +655,7 @@ function machineHint(id) {
   const s = state.selected;
   if (!s || !state.inv[s]) return "";
   const known = state.known[id + "|" + s];
+  if (!known && aiOn()) return `${esc(s)} → <b>??? (Claude decides)</b>`;
   return known ? `${esc(s)} → <b>${esc(state.items[known].emoji)} ${esc(known)}</b>` : `${esc(s)} → <b>???</b>`;
 }
 
@@ -583,7 +675,7 @@ function renderMachines() {
         <div><div class="t">${m.name}</div><div class="s">${m.desc} · ${fmtTime(machineTime(m.id))}</div></div></div>
       <div class="chamber">${chamber}</div>
       <div class="pbar"><div id="pb-${m.id}" style="width:${slot ? Math.min(100, slot.t / slot.dur * 100) : 0}%"></div></div>
-      <div class="hint">${slot ? "Working…" : machineHint(m.id)}</div>
+      <div class="hint">${slot ? (slot.pending ? "🤖 Claude is thinking…" : "Working…") : machineHint(m.id)}</div>
       <button class="primary" data-insert="${m.id}" ${canInsert ? "" : "disabled"}>${m.verb} 1 ${state.selected && !slot ? esc(state.selected) : ""}</button>
     </div>`;
   }).join("");
@@ -615,7 +707,7 @@ function renderCodex() {
       const it = state.items[n];
       const from = it.from ? it.from.split("|") : null;
       return `<div class="cx"><span class="e">${esc(it.emoji)}</span>
-        <div class="nm">${esc(n)}${it.gen ? '<span class="tag">generated</span>' : ""}
+        <div class="nm">${esc(n)}${it.gen === "ai" ? '<span class="tag">🤖 AI</span>' : it.gen === "cheat" ? '<span class="tag">cheat</span>' : it.gen ? '<span class="tag">generated</span>' : ""}
         <small>${from ? `${M[from[0]].name} + ${esc(from[1])}` : "Starting item"}</small></div>
         <span class="v">${fmt(it.value)}</span></div>`;
     }).join("");
@@ -636,6 +728,10 @@ function render() {
   $("money").textContent = fmt(state.money);
   $("stats").textContent = `${Object.keys(state.items).length} items · ${Object.keys(state.known).length} recipes · earned ${fmt(state.earned)}`;
   $("genRate").textContent = genRate();
+  const ab = $("aiBtn");
+  ab.textContent = aiStatus === "connecting" ? "🤖 AI…" : !sampleFn ? "🤖 AI unavailable" :
+    aiStatus === "denied" ? "🤖 AI blocked" : state.aiOff ? "🤖 AI off" : "🤖 AI on";
+  ab.disabled = !sampleFn || aiStatus === "denied";
   renderInventory();
   renderMachines();
   if (tab === "shop") renderShop();
@@ -644,27 +740,185 @@ function render() {
   needsRender = false;
 }
 
+/* ---------------- Cheat tab ---------------- */
+function allEdges() {
+  const edges = [];
+  for (const m of MACHINES) for (const [i, o] of Object.entries(R[m.id] || {})) edges.push([m.id, i, o]);
+  for (const src of [state.custom, state.known]) for (const [k, o] of Object.entries(src)) {
+    const [m, i] = k.split("|"); edges.push([m, i, o]);
+  }
+  return edges;
+}
+function findPath(target) {
+  const want = target.toLowerCase();
+  if (want === "cobblestone") return [];
+  const adj = {};
+  for (const [m, i, o] of allEdges()) {
+    if (recipeFor(m, i) !== o) continue; // only the recipe that actually applies
+    (adj[i] = adj[i] || []).push([m, o]);
+  }
+  const prev = { "Cobblestone": null }, queue = ["Cobblestone"];
+  while (queue.length) {
+    const cur = queue.shift();
+    for (const [m, o] of adj[cur] || []) {
+      if (o in prev) continue;
+      prev[o] = [m, cur];
+      if (o.toLowerCase() === want) {
+        const steps = [];
+        for (let n = o; prev[n]; n = prev[n][1]) steps.unshift({ m: prev[n][0], input: prev[n][1], output: n });
+        return steps;
+      }
+      queue.push(o);
+    }
+  }
+  return null;
+}
+function nodeNames() {
+  const set = new Set(["Cobblestone"]);
+  for (const [, i, o] of allEdges()) { set.add(i); set.add(o); }
+  return [...set];
+}
+
+async function aiChain(target) {
+  const recipes = allEdges().filter(([m, i, o]) => recipeFor(m, i) === o).map(([m, i, o]) => `${m}+${i}=${o}`).join("; ");
+  const out = await sampleFn.json(`${RULES}
+
+Design a crafting chain that starts from "Cobblestone" and ends with "${target}".
+Each step uses one machine (furnace, compressor, grinder, cutter, smoother, refiner, burner, timer) on the previous step's output.
+These recipes already exist and must not be changed: if you use one of these machine+input pairs, its output must be exactly what is listed.
+${recipes}
+Use existing recipes where they help, then add new logical steps. Keep it 2-10 steps. The last output must be "${target}".
+Answer only JSON: {"steps":[{"machine":"grinder","input":"Cobblestone","output":"Gravel","emoji":"🫘"}]}`, { modelTier: "default", cache: false });
+  const raw = out && Array.isArray(out.steps) ? out.steps.slice(0, 12) : [];
+  const steps = [];
+  let cur = "Cobblestone";
+  for (const st of raw) {
+    let m = String(st.machine || "").toLowerCase().trim();
+    if (!M[m]) m = (MACHINES.find(x => x.name.toLowerCase() === m) || {}).id;
+    if (!m) throw { code: "bad_answer" };
+    let o = cleanName(st.output);
+    if (!o) throw { code: "bad_answer" };
+    const existing = recipeFor(m, cur);
+    if (existing && existing.toLowerCase() !== o.toLowerCase()) throw { code: "clash" };
+    if (existing) o = existing;
+    steps.push({ m, input: cur, output: o, emoji: cleanEmoji(st.emoji), isNew: !existing });
+    cur = o;
+    if (o.toLowerCase() === target.toLowerCase()) break;
+  }
+  if (!steps.length || cur.toLowerCase() !== target.toLowerCase()) throw { code: "bad_answer" };
+  for (const st of steps) if (st.isNew) {
+    state.custom[st.m + "|" + st.input] = st.output;
+    if (st.emoji && !EMOJI[st.output] && !state.emoji[st.output]) state.emoji[st.output] = st.emoji;
+  }
+  save();
+  return steps;
+}
+
+let cheatPath = null, cheatBusy = false;
+function showPath(steps, note) {
+  cheatPath = steps;
+  const em = n => (state.items[n] && state.items[n].emoji) || emojiFor(n);
+  const target = steps.length ? steps[steps.length - 1].output : "Cobblestone";
+  $("cheatOut").className = "";
+  $("cheatOut").innerHTML = `
+    <div style="font-size:13px" class="muted">${esc(note)}</div>
+    <ol class="path">
+      <li>${esc(em("Cobblestone"))} Cobblestone</li>
+      ${steps.map(st => `<li><span class="mc">${M[st.m].emoji} ${M[st.m].name}</span> → ${esc(em(st.output))} <b>${esc(st.output)}</b></li>`).join("")}
+    </ol>
+    <div class="cheatrow">
+      <input id="cheatQty" class="qty" type="number" min="1" max="1000" value="1" aria-label="Quantity">
+      <button class="primary" data-act="spawn" style="flex:1">Make ${esc(target)}</button>
+    </div>`;
+}
+function cheatMsg(text) { cheatPath = null; $("cheatOut").className = "muted"; $("cheatOut").textContent = text; }
+
+async function cheatSearch(q) {
+  q = cleanName(q);
+  if (!q || cheatBusy) return;
+  const names = nodeNames();
+  const exact = names.find(n => n.toLowerCase() === q.toLowerCase());
+  if (exact) q = exact;
+  const path = findPath(q);
+  if (path) return showPath(path, `${path.length} step${path.length === 1 ? "" : "s"} from Cobblestone`);
+  if (!aiOn()) {
+    const near = names.filter(n => n.toLowerCase().includes(q.toLowerCase())).slice(0, 8);
+    return cheatMsg(`No recipe for "${q}" yet, and Claude isn't available here to invent one.` +
+      (near.length ? " Similar: " + near.join(", ") : ""));
+  }
+  cheatBusy = true;
+  cheatMsg(`🤖 Claude is designing a recipe for "${q}"… this can take up to a minute.`);
+  try {
+    const steps = await aiChain(q);
+    showPath(steps, `Claude invented this recipe. The new steps now work in your machines too.`);
+  } catch (e) {
+    aiFail(e);
+    cheatMsg(e && e.code === "not_granted" ? "Claude wasn't allowed to answer, so no recipe was made."
+      : e && e.code === "rate_limited" ? "Claude is busy. Wait a moment and try again."
+      : `Claude couldn't build a clean chain for "${q}". Try again or a different name.`);
+  } finally { cheatBusy = false; }
+}
+
+function spawnPath() {
+  if (!cheatPath) return;
+  const qty = Math.max(1, Math.min(1000, parseInt(($("cheatQty") || {}).value, 10) || 1));
+  for (const st of cheatPath) {
+    const key = st.m + "|" + st.input;
+    state.known[key] = st.output;
+    if (!state.items[st.output]) {
+      state.items[st.output] = {
+        value: valueFor(st.m, st.input, st.output), emoji: emojiFor(st.output),
+        gen: EMOJI[st.output] ? false : (state.custom[key] ? "ai" : "cheat"),
+        from: key, order: Object.keys(state.items).length,
+      };
+    }
+  }
+  const target = cheatPath.length ? cheatPath[cheatPath.length - 1].output : "Cobblestone";
+  addItem(target, qty);
+  state.selected = target; flashName = target;
+  toast(state.items[target].emoji, `Made ${qty} × ${target}`, "Every item on the path is now in your Codex.");
+  dirty();
+}
+function quickCheat(c) {
+  if (c === "money100") state.money += 100;
+  if (c === "money10k") state.money += 10000;
+  if (c === "cobble") addItem("Cobblestone", 100);
+  if (c === "unlock") for (const m of MACHINES) state.owned[m.id] = true;
+  dirty();
+}
+$("cheatForm").addEventListener("submit", e => { e.preventDefault(); cheatSearch($("cheatInput").value); });
+$("aiBtn").onclick = () => { state.aiOff = !state.aiOff; dirty(); };
+
 /* ---------------- Events ---------------- */
 document.addEventListener("click", e => {
-  const t = e.target.closest("[data-item],[data-insert],[data-buy],[data-speed],[data-buygen],[data-act],[data-tab]");
+  const t = e.target.closest("[data-item],[data-insert],[data-buy],[data-speed],[data-buygen],[data-act],[data-tab],[data-cheat]");
   if (!t) return;
   if (t.dataset.item) { state.selected = state.selected === t.dataset.item ? null : t.dataset.item; dirty(); }
   else if (t.dataset.insert) insert(t.dataset.insert);
   else if (t.dataset.buy) buyMachine(t.dataset.buy);
   else if (t.dataset.speed) buySpeed(t.dataset.speed);
   else if (t.hasAttribute("data-buygen")) buyGen();
+  else if (t.dataset.cheat) quickCheat(t.dataset.cheat);
+  else if (t.dataset.act === "spawn") spawnPath();
   else if (t.dataset.act === "sell1") sell(state.selected, 1);
   else if (t.dataset.act === "sellall") sell(state.selected, state.inv[state.selected]);
   else if (t.dataset.act === "selleverything") sellEverything();
   else if (t.dataset.tab) {
     tab = t.dataset.tab;
     document.querySelectorAll("[data-tab]").forEach(b => b.classList.toggle("on", b.dataset.tab === tab));
-    ["shop", "codex", "recipes"].forEach(x => $("tab-" + x).hidden = x !== tab);
+    ["shop", "codex", "recipes", "cheat"].forEach(x => $("tab-" + x).hidden = x !== tab);
     dirty();
   }
 });
+let resetArmed = null;
 $("resetBtn").onclick = () => {
-  if (!confirm("Reset all progress?")) return;
+  const b = $("resetBtn");
+  if (!resetArmed) {
+    b.textContent = "Tap again to reset";
+    resetArmed = setTimeout(() => { resetArmed = null; b.textContent = "Reset"; }, 3000);
+    return;
+  }
+  clearTimeout(resetArmed); resetArmed = null; b.textContent = "Reset";
   state = freshState(); save(); dirty();
 };
 $("themeBtn").onclick = () => {
@@ -690,7 +944,7 @@ function tick(now) {
     s.t += dt;
     const bar = $("pb-" + id);
     if (bar) bar.style.width = Math.min(100, s.t / s.dur * 100) + "%";
-    if (s.t >= s.dur) finish(id);
+    if (s.t >= s.dur && !s.pending) finish(id);
   }
 
   if (needsRender) render();
