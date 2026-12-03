@@ -1,0 +1,706 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cobble Forge</title>
+<style>
+  :root {
+    --bg: #ece8e1;
+    --panel: #f8f6f2;
+    --panel-2: #efebe4;
+    --border: #d4cdc1;
+    --text: #2b2823;
+    --muted: #7a7266;
+    --accent: #c4602a;
+    --accent-soft: #f6e2d4;
+    --money: #2f8a4c;
+    --new: #8a4fd0;
+    --bar: #c4602a;
+    --shadow: rgba(40, 30, 20, 0.14);
+    --danger: #b3443c;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #16151a;
+      --panel: #201f25;
+      --panel-2: #29282f;
+      --border: #3a3842;
+      --text: #ebe7e0;
+      --muted: #9b968c;
+      --accent: #f08a4b;
+      --accent-soft: #3c2a20;
+      --money: #5fd189;
+      --new: #b88cf5;
+      --bar: #f08a4b;
+      --shadow: rgba(0, 0, 0, 0.4);
+      --danger: #e06c62;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #16151a; --panel: #201f25; --panel-2: #29282f; --border: #3a3842;
+    --text: #ebe7e0; --muted: #9b968c; --accent: #f08a4b; --accent-soft: #3c2a20;
+    --money: #5fd189; --new: #b88cf5; --bar: #f08a4b; --shadow: rgba(0,0,0,0.4); --danger: #e06c62;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  button {
+    font: inherit; color: inherit; cursor: pointer;
+    background: var(--panel-2); border: 1px solid var(--border);
+    border-radius: 8px; padding: 6px 10px;
+  }
+  button:hover:not(:disabled) { border-color: var(--accent); }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  header {
+    position: sticky; top: 0; z-index: 5;
+    display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+    padding: 10px 16px; background: var(--panel); border-bottom: 1px solid var(--border);
+  }
+  header h1 { font-size: 18px; margin: 0; }
+  .money { font-size: 22px; font-weight: 700; color: var(--money); font-variant-numeric: tabular-nums; }
+  .stat { color: var(--muted); font-size: 13px; }
+  header .spacer { flex: 1; }
+  main {
+    display: grid; gap: 14px; padding: 14px 16px 40px;
+    grid-template-columns: minmax(260px, 1fr) minmax(320px, 1.5fr) minmax(260px, 1fr);
+    max-width: 1400px; margin: 0 auto;
+  }
+  @media (max-width: 1000px) { main { grid-template-columns: 1fr 1fr; } .col-right { grid-column: 1 / -1; } }
+  @media (max-width: 680px) { main { grid-template-columns: 1fr; } }
+  .panel {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+    padding: 12px; box-shadow: 0 1px 3px var(--shadow); margin-bottom: 14px;
+  }
+  .panel h2 { font-size: 14px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 10px; }
+
+  /* generator */
+  .gen { display: flex; align-items: center; gap: 12px; }
+  .gen-icon { font-size: 34px; }
+  .gen-bar { height: 6px; background: var(--panel-2); border-radius: 3px; overflow: hidden; margin-top: 6px; }
+  .gen-bar > div { height: 100%; background: var(--money); width: 0; }
+
+  /* inventory */
+  .inv { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; max-height: 420px; overflow-y: auto; padding: 2px; }
+  .slot {
+    position: relative; background: var(--panel-2); border: 2px solid transparent; border-radius: 10px;
+    padding: 8px 4px 6px; text-align: center; cursor: pointer; user-select: none;
+  }
+  .slot:hover { border-color: var(--border); }
+  .slot.sel { border-color: var(--accent); background: var(--accent-soft); }
+  .slot .e { font-size: 26px; line-height: 1.1; }
+  .slot .n { font-size: 11px; line-height: 1.2; margin-top: 3px; word-break: break-word; }
+  .slot .c { position: absolute; top: 3px; right: 6px; font-size: 11px; font-weight: 700; color: var(--muted); }
+  .slot.flash { animation: flash .6s; }
+  @keyframes flash { 0% { transform: scale(1.15); background: var(--accent-soft); } 100% { transform: scale(1); } }
+  .empty { color: var(--muted); font-size: 13px; padding: 8px 0; }
+
+  .sellbox { margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--border); }
+  .sellbox .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+  .sellbox .row button { flex: 1; }
+  .selname { font-weight: 600; }
+
+  /* machines */
+  .machines { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
+  .machine {
+    background: var(--panel-2); border: 1px solid var(--border); border-radius: 12px; padding: 10px;
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .machine.locked { opacity: .55; }
+  .machine .top { display: flex; align-items: center; gap: 8px; }
+  .machine .top .e { font-size: 26px; }
+  .machine .top .t { font-weight: 700; }
+  .machine .top .s { font-size: 12px; color: var(--muted); }
+  .chamber {
+    display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 52px;
+    background: var(--panel); border: 1px dashed var(--border); border-radius: 8px; padding: 6px; font-size: 13px; text-align: center;
+  }
+  .chamber .big { font-size: 24px; }
+  .pbar { height: 6px; background: var(--panel); border-radius: 3px; overflow: hidden; }
+  .pbar > div { height: 100%; background: var(--bar); width: 0; }
+  .hint { font-size: 12px; color: var(--muted); min-height: 16px; }
+  .hint b { color: var(--text); }
+
+  /* shop */
+  .shopitem { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+  .shopitem:last-child { border-bottom: 0; }
+  .shopitem .e { font-size: 22px; width: 28px; text-align: center; }
+  .shopitem .info { flex: 1; min-width: 0; }
+  .shopitem .info .d { font-size: 12px; color: var(--muted); }
+  .shopitem button { white-space: nowrap; }
+
+  .tabs { display: flex; gap: 6px; margin-bottom: 10px; }
+  .tabs button.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+  .codex { max-height: 520px; overflow-y: auto; }
+  .cx { display: flex; gap: 8px; align-items: center; padding: 5px 0; border-bottom: 1px solid var(--border); font-size: 13px; }
+  .cx .e { font-size: 20px; width: 26px; text-align: center; }
+  .cx .nm { flex: 1; min-width: 0; }
+  .cx .nm small { display: block; color: var(--muted); font-size: 11px; }
+  .cx .v { color: var(--money); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .tag { font-size: 10px; padding: 1px 5px; border-radius: 6px; background: var(--accent-soft); color: var(--accent); margin-left: 4px; }
+
+  #toasts { position: fixed; bottom: 16px; right: 16px; left: 16px; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; z-index: 20; pointer-events: none; }
+  .toast {
+    background: var(--panel); border: 2px solid var(--new); border-radius: 10px; padding: 10px 14px;
+    box-shadow: 0 4px 14px var(--shadow); max-width: 340px; animation: tin .3s;
+  }
+  .toast .big { font-size: 22px; margin-right: 6px; }
+  .toast small { color: var(--muted); display: block; }
+  @keyframes tin { from { transform: translateY(20px); opacity: 0; } }
+  .muted { color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1>🪨 Cobble Forge</h1>
+  <span class="money" id="money">$0.00</span>
+  <span class="stat" id="stats"></span>
+  <span class="spacer"></span>
+  <button id="themeBtn" title="Toggle theme">🌓</button>
+  <button id="resetBtn">Reset</button>
+</header>
+
+<main>
+  <div class="col-left">
+    <section class="panel">
+      <h2>Cobblestone Generator</h2>
+      <div class="gen">
+        <div class="gen-icon">⛏️</div>
+        <div style="flex:1">
+          <div><b id="genRate">1</b> cobblestone / sec</div>
+          <div class="gen-bar"><div id="genBar"></div></div>
+        </div>
+      </div>
+    </section>
+    <section class="panel">
+      <h2>Inventory</h2>
+      <div class="inv" id="inv"></div>
+      <div class="sellbox" id="sellbox"></div>
+    </section>
+  </div>
+
+  <div class="col-mid">
+    <section class="panel">
+      <h2>Machines</h2>
+      <p class="muted" style="margin:0 0 10px;font-size:13px">Select one item from your inventory, then press a machine's button to put it in. Each machine holds one item at a time.</p>
+      <div class="machines" id="machines"></div>
+    </section>
+  </div>
+
+  <div class="col-right">
+    <section class="panel">
+      <div class="tabs">
+        <button data-tab="shop" class="on">Shop</button>
+        <button data-tab="codex">Codex</button>
+        <button data-tab="recipes">Recipes</button>
+      </div>
+      <div id="tab-shop"></div>
+      <div id="tab-codex" class="codex" hidden></div>
+      <div id="tab-recipes" class="codex" hidden></div>
+    </section>
+  </div>
+</main>
+<div id="toasts"></div>
+
+<script>
+"use strict";
+
+/* ---------------- Machines ---------------- */
+const MACHINES = [
+  { id: "furnace",    name: "Furnace",      emoji: "🔥", verb: "Cook",     desc: "Cooks things with heat",         cost: 0,    time: 3,   mult: 1.8 },
+  { id: "compressor", name: "Compressor",   emoji: "🗜️", verb: "Compress", desc: "Squeezes things denser",         cost: 3,    time: 4,   mult: 2.0 },
+  { id: "grinder",    name: "Grinder",      emoji: "⚙️", verb: "Grind",    desc: "Grinds things into bits",        cost: 10,   time: 3.5, mult: 1.7 },
+  { id: "cutter",     name: "Cutter",       emoji: "🪚", verb: "Cut",      desc: "Cuts and shapes things",         cost: 30,   time: 4,   mult: 1.9 },
+  { id: "smoother",   name: "Smoother",     emoji: "🧽", verb: "Smooth",   desc: "Smooths and polishes surfaces",  cost: 75,   time: 5,   mult: 2.1 },
+  { id: "refiner",    name: "Refiner",      emoji: "⚗️", verb: "Refine",   desc: "Purifies and extracts essence",  cost: 200,  time: 6,   mult: 2.4 },
+  { id: "burner",     name: "Burner",       emoji: "☄️", verb: "Burn",     desc: "Blasts things with extreme heat", cost: 500, time: 5,   mult: 2.3 },
+  { id: "timer",      name: "Timer",        emoji: "⏳", verb: "Age",      desc: "Sends items into the future",    cost: 1200, time: 8,   mult: 3.0 },
+];
+const M = Object.fromEntries(MACHINES.map(m => [m.id, m]));
+
+/* ---------------- Known recipes ----------------
+   machine : input -> output.  Anything not listed here is generated. */
+const R = {
+  furnace: {
+    "Cobblestone": "Stone", "Stone": "Basalt", "Basalt": "Volcanic Glass", "Sand": "Glass", "Gravel": "Slag",
+    "Glass": "Molten Glass", "Clay": "Brick", "Dirt": "Terracotta", "Iron Ore": "Iron Ingot", "Log": "Charcoal",
+    "Magma": "Lava", "Kaolin": "Porcelain", "Moss": "Peat", "Coal": "Coke", "Gold Nugget": "Gold Ingot",
+    "Black Sand": "Obsidian Glass", "Oil": "Plastic", "Silk": "Cocoon", "Seed": "Popcorn", "Wet Sand": "Glass",
+    "Iron Dust": "Iron Ingot", "Copper Ore": "Copper Ingot", "Mud": "Mud Brick",
+  },
+  compressor: {
+    "Sand": "Sandstone", "Stone": "Granite", "Basalt": "Blackstone", "Gravel": "Conglomerate", "Charcoal": "Graphite",
+    "Graphite": "Diamond", "Coal": "Diamond", "Peat": "Coal", "Glass": "Bulletproof Glass", "Dirt": "Packed Dirt",
+    "Lens": "Telescope", "Sawdust": "Particle Board", "Pulp": "Paper", "Paper": "Book", "Iron Ingot": "Iron Block",
+    "Gold Ingot": "Gold Block", "Hay": "Hay Bale", "Flower": "Perfume", "Thread": "Cloth", "Lava": "Magma Core",
+    "Plasma": "Star", "Black Hole": "Singularity", "Microchip": "Processor", "Computer": "Smartphone",
+    "Gear": "Clockwork", "Oil": "Asphalt", "Planks": "Plywood", "Snow": "Ice", "Ash": "Charcoal Briquette",
+    "Fruit": "Juice", "Wet Sand": "Sandcastle", "Clay": "Shale",
+  },
+  grinder: {
+    "Cobblestone": "Gravel", "Stone": "Gravel", "Gravel": "Sand", "Basalt": "Black Sand", "Glass": "Glass Shards",
+    "Log": "Sawdust", "Fossil": "Bone Meal", "Iron Ore": "Iron Dust", "Crystal": "Crystal Dust", "Brick": "Brick Dust",
+    "Grass": "Grass Clippings", "Flower": "Pollen", "Dirt": "Soil", "Magma": "Pumice", "Pot of Gold": "Gold Nugget",
+    "Diamond": "Diamond Dust", "Bone Meal": "Calcium", "Seed": "Flour", "Flour": "Fine Flour",
+    "Mossy Cobblestone": "Dirt", "Sandstone": "Sand", "Ice": "Snow", "Coal": "Coal Dust", "Shale": "Oil",
+  },
+  cutter: {
+    "Cobblestone": "Cobblestone Slab", "Stone": "Stone Bricks", "Basalt": "Basalt Pillar", "Gravel": "Flint",
+    "Glass": "Glass Pane", "Lens": "Prism", "Crystal": "Gem", "Silicon": "Silicon Wafer", "Clay": "Clay Tablet",
+    "Brick": "Half Brick", "Grass": "Hay", "Tree": "Log", "Log": "Planks", "Planks": "Stick", "Paper": "Confetti",
+    "Iron Ingot": "Iron Plate", "Iron Plate": "Gear", "Steel": "Blade", "Diamond": "Cut Diamond", "Marble": "Statue",
+    "Obsidian": "Obsidian Blade", "Sandstone": "Sandstone Bricks", "Granite": "Granite Countertop",
+    "Silk": "Thread", "Gold Ingot": "Gold Coin", "Plastic": "Lego Brick", "Flint": "Arrowhead", "Ice": "Ice Sculpture",
+    "Fruit": "Fruit Slices", "Cloth": "Shirt",
+  },
+  smoother: {
+    "Cobblestone": "Pebble", "Stone": "Smooth Stone", "Basalt": "Polished Basalt", "Glass": "Lens", "Gravel": "Pebble",
+    "Granite": "Polished Granite", "Marble": "Polished Marble", "Andesite": "Polished Andesite", "Clay": "Clay Pot",
+    "Pebble": "Skipping Stone", "Crystal": "Crystal Ball", "Blade": "Sword", "Cut Diamond": "Brilliant Diamond",
+    "Obsidian": "Obsidian Mirror", "Iron Ore": "Pyrite", "Log": "Wooden Bowl", "Sand": "Fine Sand", "Gem": "Cabochon",
+    "Ice": "Ice Rink", "Shirt": "Ironed Shirt", "Glass Shards": "Sea Glass",
+  },
+  refiner: {
+    "Cobblestone": "Andesite", "Stone": "Marble", "Basalt": "Basalt Fiber", "Gravel": "Iron Ore", "Sand": "Silicon",
+    "Glass": "Crystal", "Lens": "Magnifying Glass", "Prism": "Rainbow", "Rainbow": "Pot of Gold", "Silicon Wafer": "Microchip",
+    "Processor": "Computer", "Dirt": "Worm", "Mossy Cobblestone": "Moss", "Grass": "Seed", "Flower": "Nectar",
+    "Nectar": "Honey", "Worm": "Silk", "Fossil": "Amber", "Amber": "Dinosaur DNA", "Oil": "Gasoline",
+    "Iron Ingot": "Steel", "Obsidian": "Dragonglass", "Ash": "Potash", "Clay": "Kaolin", "Black Sand": "Magnetite",
+    "Log": "Pulp", "Book": "Ancient Wisdom", "Pyrite": "Copper Ore", "Copper Ingot": "Copper Wire",
+    "Gravel Dust": "Gold Dust", "Iron Dust": "Magnetite", "Seawater": "Salt", "Mud": "Clay",
+  },
+  burner: {
+    "Cobblestone": "Magma", "Stone": "Lava", "Basalt": "Magma", "Sand": "Fulgurite", "Dirt": "Charred Earth",
+    "Log": "Ash", "Charcoal": "Ash", "Stick": "Torch", "Torch": "Fire", "Lava": "Plasma", "Coal": "Fire",
+    "Grass": "Ash", "Paper": "Ash", "Gasoline": "Explosion", "Star": "Supernova", "Fire": "Blue Fire",
+    "Ice": "Steam", "Snow": "Water", "Wood": "Ash", "Seed": "Popcorn", "Plastic": "Melted Plastic",
+  },
+  timer: {
+    "Cobblestone": "Mossy Cobblestone", "Stone": "Fossil", "Gravel": "Dirt", "Sand": "Clay", "Mossy Cobblestone": "Dirt",
+    "Dirt": "Grass", "Grass": "Flower", "Flower": "Fruit", "Fruit": "Seed", "Seed": "Sapling", "Sapling": "Tree",
+    "Tree": "Ancient Tree", "Ancient Tree": "Petrified Wood", "Worm": "Butterfly", "Butterfly": "Fossilized Butterfly",
+    "Pollen": "Bee", "Bee": "Beehive", "Fossil": "Oil", "Dinosaur DNA": "Dinosaur", "Dinosaur": "Bird", "Bird": "Phoenix",
+    "Iron Ingot": "Rust", "Iron Plate": "Rusty Plate", "Gear": "Rusty Gear", "Clockwork": "Pocket Watch",
+    "Magma": "Obsidian", "Lava": "Obsidian", "Glass": "Sea Glass", "Book": "Ancient Tome", "Brick": "Ruins",
+    "Sandstone Bricks": "Pyramid", "Pyramid": "Ancient Ruins", "Statue": "Ancient Relic", "Gold Coin": "Ancient Coin",
+    "Star": "Black Hole", "Singularity": "Big Bang", "Big Bang": "Universe", "Computer": "Artificial Intelligence",
+    "Artificial Intelligence": "Robot", "Rainbow": "Unicorn", "Sword": "Legendary Sword", "Moss": "Fern",
+    "Fern": "Coal", "Egg": "Chicken", "Chicken": "Egg", "Peat": "Coal", "Water": "Ice", "Clay": "Shale",
+    "Wet Sand": "Sandstone", "Honey": "Mead", "Fire": "Ash", "Snow": "Water", "Juice": "Wine", "Wine": "Vinegar",
+    "Fossilized Butterfly": "Amber", "Shale": "Oil", "Mud": "Swamp", "Swamp": "Peat", "Pebble": "Sand",
+  },
+};
+
+const EMOJI = {
+  "Cobblestone":"🪨","Stone":"⬜","Basalt":"⬛","Volcanic Glass":"🔮","Sand":"🏖️","Glass":"🥛","Gravel":"🫘","Slag":"🟫",
+  "Molten Glass":"🫗","Clay":"🟤","Brick":"🧱","Dirt":"🟫","Terracotta":"🏺","Iron Ore":"⛰️","Iron Ingot":"🔩","Log":"🪵",
+  "Charcoal":"⚫","Magma":"🌋","Lava":"🌋","Kaolin":"⚪","Porcelain":"🍶","Moss":"🌿","Peat":"🟫","Coal":"⚫","Coke":"⚫",
+  "Gold Nugget":"🟡","Gold Ingot":"🪙","Black Sand":"⬛","Obsidian Glass":"🔮","Oil":"🛢️","Plastic":"🧴","Silk":"🧵",
+  "Cocoon":"🥚","Popcorn":"🍿","Sandstone":"🟨","Granite":"🩷","Blackstone":"⬛","Conglomerate":"🪨","Graphite":"✏️",
+  "Diamond":"💎","Bulletproof Glass":"🛡️","Packed Dirt":"🟫","Lens":"🔍","Telescope":"🔭","Sawdust":"🟫",
+  "Particle Board":"🟫","Pulp":"🥣","Paper":"📄","Book":"📕","Iron Block":"🔳","Gold Block":"🟨","Hay":"🌾","Hay Bale":"🌾",
+  "Flower":"🌸","Perfume":"🧪","Thread":"🧵","Cloth":"🧶","Magma Core":"🔴","Plasma":"⚡","Star":"⭐","Black Hole":"🕳️",
+  "Singularity":"⚫","Microchip":"💾","Processor":"🖥️","Computer":"💻","Smartphone":"📱","Gear":"⚙️","Clockwork":"⚙️",
+  "Asphalt":"🛣️","Planks":"🪵","Plywood":"🪵","Glass Shards":"🔹","Fossil":"🦴","Bone Meal":"🦴","Crystal":"💠",
+  "Crystal Dust":"✨","Brick Dust":"🟥","Grass":"🌱","Grass Clippings":"🌱","Pollen":"🌼","Soil":"🟫","Pumice":"🧽",
+  "Pot of Gold":"💰","Diamond Dust":"✨","Calcium":"🥛","Seed":"🌰","Flour":"🌾","Fine Flour":"🍞","Mossy Cobblestone":"🪨",
+  "Cobblestone Slab":"▭","Stone Bricks":"🧱","Basalt Pillar":"🏛️","Flint":"🔪","Glass Pane":"🪟","Prism":"🔺",
+  "Gem":"💎","Silicon":"🔲","Silicon Wafer":"💿","Clay Tablet":"📜","Half Brick":"🧱","Tree":"🌳","Stick":"🥢",
+  "Confetti":"🎉","Iron Plate":"🔲","Steel":"🔩","Blade":"🔪","Cut Diamond":"💎","Marble":"⚪","Statue":"🗿",
+  "Obsidian":"🟪","Obsidian Blade":"🗡️","Sandstone Bricks":"🧱","Granite Countertop":"🍽️","Gold Coin":"🪙",
+  "Lego Brick":"🧩","Arrowhead":"🏹","Pebble":"🪨","Smooth Stone":"🪨","Polished Basalt":"⬛","Polished Granite":"🩷",
+  "Polished Marble":"⚪","Andesite":"🪨","Polished Andesite":"🪨","Clay Pot":"🏺","Skipping Stone":"🪨",
+  "Crystal Ball":"🔮","Sword":"⚔️","Brilliant Diamond":"💍","Obsidian Mirror":"🪞","Pyrite":"🟡","Wooden Bowl":"🥣",
+  "Fine Sand":"⏳","Cabochon":"💠","Basalt Fiber":"🧶","Magnifying Glass":"🔎","Rainbow":"🌈","Worm":"🪱",
+  "Nectar":"🍯","Honey":"🍯","Amber":"🟠","Dinosaur DNA":"🧬","Gasoline":"⛽","Dragonglass":"🗡️","Potash":"🧂",
+  "Magnetite":"🧲","Ancient Wisdom":"📜","Copper Ore":"🟠","Copper Ingot":"🟧","Copper Wire":"🔌","Fulgurite":"⚡",
+  "Charred Earth":"🟫","Ash":"🌫️","Torch":"🔦","Fire":"🔥","Explosion":"💥","Supernova":"🌟","Blue Fire":"💙",
+  "Steam":"♨️","Water":"💧","Melted Plastic":"🫠","Sapling":"🌱","Ancient Tree":"🌲","Petrified Wood":"🪵",
+  "Butterfly":"🦋","Fossilized Butterfly":"🦋","Bee":"🐝","Beehive":"🍯","Dinosaur":"🦖","Bird":"🐦","Phoenix":"🐦‍🔥",
+  "Rust":"🟤","Rusty Plate":"🟫","Rusty Gear":"⚙️","Pocket Watch":"⌚","Sea Glass":"🔷","Ancient Tome":"📖",
+  "Ruins":"🏚️","Pyramid":"🔺","Ancient Ruins":"🏛️","Ancient Relic":"🏺","Ancient Coin":"🪙","Big Bang":"💥",
+  "Universe":"🌌","Artificial Intelligence":"🧠","Robot":"🤖","Unicorn":"🦄","Legendary Sword":"🗡️","Fern":"🌿",
+  "Egg":"🥚","Chicken":"🐔","Ice":"🧊","Snow":"❄️","Fruit":"🍎","Juice":"🧃","Wine":"🍷","Vinegar":"🫙","Mead":"🍺",
+  "Fruit Slices":"🍉","Shirt":"👕","Ironed Shirt":"👔","Ice Sculpture":"🧊","Ice Rink":"⛸️","Wet Sand":"🏖️",
+  "Sandcastle":"🏰","Shale":"🪨","Mud":"🟫","Mud Brick":"🧱","Swamp":"🐊","Seawater":"🌊","Salt":"🧂",
+  "Charcoal Briquette":"⚫","Coal Dust":"🌫️","Iron Dust":"✨","Gold Dust":"✨","Wood":"🪵",
+};
+
+/* ---------------- Generated (unknown) recipes ----------------
+   Each machine has a ladder of adjectives. Feeding an item into a machine
+   climbs that machine's ladder, so the game always has a logical answer. */
+const LADDERS = {
+  furnace:    ["Baked", "Scorched", "Molten", "White-Hot", "Plasma-Forged"],
+  compressor: ["Compressed", "Double Compressed", "Triple Compressed", "Quadruple Compressed", "Hyper Compressed", "Neutron"],
+  grinder:    ["Crushed", "Ground", "Powdered", "Fine-Powdered", "Atomized"],
+  cutter:     ["Cut", "Carved", "Engraved", "Faceted", "Masterwork"],
+  smoother:   ["Smooth", "Polished", "Glossy", "Mirror-Polished", "Flawless"],
+  refiner:    ["Refined", "Pure", "Purified", "Pristine", "Perfect", "Divine"],
+  burner:     ["Charred", "Burnt", "Smoldering", "Blazing", "Infernal"],
+  timer:      ["Aged", "Weathered", "Ancient", "Primordial", "Eternal", "Timeless"],
+};
+const MACHINE_ORDER = ["timer", "refiner", "smoother", "cutter", "grinder", "compressor", "burner", "furnace"];
+const ROMAN = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"];
+function roman(n) { return n <= 10 ? ROMAN[n] : String(n); }
+// all (phrase, machine, level) sorted longest-first for greedy matching
+const PHRASES = [];
+for (const [m, list] of Object.entries(LADDERS)) list.forEach((p, i) => PHRASES.push({ p, m, i }));
+PHRASES.sort((a, b) => b.p.length - a.p.length);
+
+function parseName(name) {
+  const levels = {};
+  let rest = name, changed = true;
+  while (changed) {
+    changed = false;
+    for (const { p, m, i } of PHRASES) {
+      const isLast = i === LADDERS[m].length - 1;
+      const extra = rest.match(new RegExp("^" + p + (isLast ? "(?: ([IVX]+|\\d+))?" : "") + " "));
+      if (extra && levels[m] === undefined) {
+        let lvl = i;
+        if (extra[1]) { const r = ROMAN.indexOf(extra[1]); lvl = LADDERS[m].length - 2 + (r > 0 ? r : parseInt(extra[1], 10) || 1); }
+        levels[m] = lvl;
+        rest = rest.slice(extra[0].length);
+        changed = true;
+        break;
+      }
+    }
+  }
+  return { levels, base: rest };
+}
+function phraseFor(m, lvl) {
+  const L = LADDERS[m];
+  if (lvl < L.length) return L[lvl];
+  return L[L.length - 1] + " " + roman(lvl - L.length + 2);
+}
+function generateOutput(machineId, input) {
+  const { levels, base } = parseName(input);
+  levels[machineId] = levels[machineId] === undefined ? 0 : levels[machineId] + 1;
+  const parts = MACHINE_ORDER.filter(m => levels[m] !== undefined).map(m => phraseFor(m, levels[m]));
+  return parts.join(" ") + " " + base;
+}
+function emojiFor(name) {
+  if (EMOJI[name]) return EMOJI[name];
+  const { base } = parseName(name);
+  if (EMOJI[base]) return EMOJI[base];
+  if (state.items[base]) return state.items[base].emoji;
+  return "❔";
+}
+
+/* ---------------- Value ---------------- */
+function hash(s) { let h = 2166136261; for (const c of s) { h ^= c.codePointAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
+function valueFor(machineId, inputName, outName) {
+  const inV = state.items[inputName].value;
+  const jitter = 1 + (hash(outName) % 30) / 100; // 1.00 – 1.29
+  return inV * M[machineId].mult * jitter;
+}
+
+/* ---------------- State ---------------- */
+const SAVE_KEY = "cobbleForge.v1";
+function freshState() {
+  return {
+    money: 0,
+    inv: { "Cobblestone": 0 },
+    items: { "Cobblestone": { value: 0.1, emoji: "🪨", gen: false, from: null, order: 0 } },
+    known: {},           // "machine|input" -> output
+    owned: { furnace: true },
+    speed: {},           // machine -> level
+    genLvl: 0,
+    genAcc: 0,
+    slots: {},           // machine -> { input, t, dur }
+    selected: "Cobblestone",
+    earned: 0,
+  };
+}
+let state = freshState();
+try {
+  const raw = localStorage.getItem(SAVE_KEY);
+  if (raw) state = Object.assign(freshState(), JSON.parse(raw));
+} catch (e) { /* storage unavailable: start fresh */ }
+function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(state)); } catch (e) {} }
+
+/* ---------------- Economy ---------------- */
+const genRate = () => 1 + 0.5 * state.genLvl;
+const genCost = () => 1.5 * Math.pow(1.7, state.genLvl);
+const machineTime = id => M[id].time * Math.pow(0.85, state.speed[id] || 0);
+const speedCost = id => Math.max(2, M[id].cost * 0.5) * Math.pow(1.9, state.speed[id] || 0);
+const MAX_SPEED = 15;
+
+function fmt(n) {
+  if (n < 1000) return "$" + n.toFixed(2);
+  const u = ["K", "M", "B", "T", "Qa", "Qi", "Sx", "Sp", "Oc", "No", "Dc"];
+  let i = -1;
+  while (n >= 1000 && i < u.length - 1) { n /= 1000; i++; }
+  return "$" + n.toFixed(2) + u[i];
+}
+function fmtTime(s) { return s < 10 ? s.toFixed(1) + "s" : Math.round(s) + "s"; }
+
+/* ---------------- Actions ---------------- */
+function addItem(name, n = 1) { state.inv[name] = (state.inv[name] || 0) + n; }
+function removeItem(name, n = 1) {
+  state.inv[name] -= n;
+  if (state.inv[name] <= 0 && name !== "Cobblestone") delete state.inv[name];
+  if (state.inv[name] === undefined && state.selected === name) state.selected = null;
+}
+
+function sell(name, n) {
+  const have = state.inv[name] || 0;
+  n = Math.min(n, have);
+  if (n <= 0) return;
+  const gain = state.items[name].value * n;
+  state.money += gain; state.earned += gain;
+  removeItem(name, n);
+  dirty();
+}
+function sellEverything() {
+  for (const name of Object.keys(state.inv)) sell(name, state.inv[name]);
+}
+
+function insert(machineId) {
+  const name = state.selected;
+  if (!name || !state.inv[name] || state.slots[machineId] || !state.owned[machineId]) return;
+  removeItem(name, 1);
+  const dur = machineTime(machineId);
+  state.slots[machineId] = { input: name, t: 0, dur };
+  dirty();
+}
+
+function finish(machineId) {
+  const slot = state.slots[machineId];
+  delete state.slots[machineId];
+  const input = slot.input;
+  const key = machineId + "|" + input;
+  let out = state.known[key] || (R[machineId] && R[machineId][input]);
+  let generated = false;
+  if (!out) { out = generateOutput(machineId, input); generated = true; }
+  const isNewRecipe = !state.known[key];
+  state.known[key] = out;
+  let isNewItem = false;
+  if (!state.items[out]) {
+    isNewItem = true;
+    state.items[out] = {
+      value: valueFor(machineId, input, out),
+      emoji: emojiFor(out),
+      gen: generated && !EMOJI[out],
+      from: key,
+      order: Object.keys(state.items).length,
+    };
+  }
+  addItem(out, 1);
+  flashName = out;
+  if (isNewItem) {
+    const bonus = state.items[out].value * 5;
+    state.money += bonus; state.earned += bonus;
+    toast(state.items[out].emoji, "New discovery: " + out,
+      `${M[machineId].name} + ${input} · worth ${fmt(state.items[out].value)} · +${fmt(bonus)} discovery bonus`);
+  } else if (isNewRecipe) {
+    toast(state.items[out].emoji, "New recipe!", `${M[machineId].name} + ${input} → ${out}`);
+  }
+  dirty();
+}
+
+function buyMachine(id) {
+  const m = M[id];
+  if (state.owned[id] || state.money < m.cost) return;
+  state.money -= m.cost; state.owned[id] = true; dirty();
+  toast(m.emoji, "Bought the " + m.name + "!", m.desc);
+}
+function buySpeed(id) {
+  const c = speedCost(id);
+  if (state.money < c || (state.speed[id] || 0) >= MAX_SPEED) return;
+  state.money -= c; state.speed[id] = (state.speed[id] || 0) + 1; dirty();
+}
+function buyGen() {
+  const c = genCost();
+  if (state.money < c) return;
+  state.money -= c; state.genLvl++; dirty();
+}
+
+/* ---------------- Rendering ---------------- */
+const $ = id => document.getElementById(id);
+let needsRender = true, flashName = null, tab = "shop";
+function dirty() { needsRender = true; }
+function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+
+function toast(emoji, title, sub) {
+  const el = document.createElement("div");
+  el.className = "toast";
+  el.innerHTML = `<span class="big">${esc(emoji)}</span><b>${esc(title)}</b><small>${esc(sub)}</small>`;
+  $("toasts").appendChild(el);
+  setTimeout(() => el.remove(), 4200);
+  while ($("toasts").children.length > 4) $("toasts").firstChild.remove();
+}
+
+function renderInventory() {
+  const names = Object.keys(state.inv).filter(n => state.inv[n] > 0 || n === "Cobblestone")
+    .sort((a, b) => state.items[a].order - state.items[b].order);
+  $("inv").innerHTML = names.map(n => `
+    <div class="slot${state.selected === n ? " sel" : ""}${flashName === n ? " flash" : ""}" data-item="${esc(n)}" title="${esc(n)} — ${fmt(state.items[n].value)} each">
+      <span class="c">${state.inv[n]}</span>
+      <div class="e">${esc(state.items[n].emoji)}</div>
+      <div class="n">${esc(n)}</div>
+    </div>`).join("");
+  flashName = null;
+
+  const s = state.selected;
+  if (s && state.items[s]) {
+    const it = state.items[s], have = state.inv[s] || 0;
+    $("sellbox").innerHTML = `
+      <div><span class="selname">${esc(it.emoji)} ${esc(s)}</span> — ${fmt(it.value)} each · you have ${have}</div>
+      <div class="row">
+        <button class="primary" data-act="sell1" ${have ? "" : "disabled"}>Sell 1</button>
+        <button data-act="sellall" ${have ? "" : "disabled"}>Sell all (${fmt(it.value * have)})</button>
+      </div>
+      <div class="row"><button data-act="selleverything">Sell entire inventory</button></div>`;
+  } else {
+    $("sellbox").innerHTML = `<div class="muted">Select an item to sell it or put it in a machine.</div>`;
+  }
+}
+
+function machineHint(id) {
+  const s = state.selected;
+  if (!s || !state.inv[s]) return "";
+  const known = state.known[id + "|" + s];
+  return known ? `${esc(s)} → <b>${esc(state.items[known].emoji)} ${esc(known)}</b>` : `${esc(s)} → <b>???</b>`;
+}
+
+function renderMachines() {
+  $("machines").innerHTML = MACHINES.map(m => {
+    if (!state.owned[m.id]) {
+      return `<div class="machine locked"><div class="top"><span class="e">${m.emoji}</span>
+        <div><div class="t">${m.name}</div><div class="s">Locked · ${fmt(m.cost)} in shop</div></div></div></div>`;
+    }
+    const slot = state.slots[m.id];
+    const canInsert = !slot && state.selected && state.inv[state.selected] > 0;
+    const chamber = slot
+      ? `<span class="big">${esc(state.items[slot.input].emoji)}</span> ${esc(slot.input)}`
+      : `<span class="muted">Empty</span>`;
+    return `<div class="machine" data-machine="${m.id}">
+      <div class="top"><span class="e">${m.emoji}</span>
+        <div><div class="t">${m.name}</div><div class="s">${m.desc} · ${fmtTime(machineTime(m.id))}</div></div></div>
+      <div class="chamber">${chamber}</div>
+      <div class="pbar"><div id="pb-${m.id}" style="width:${slot ? Math.min(100, slot.t / slot.dur * 100) : 0}%"></div></div>
+      <div class="hint">${slot ? "Working…" : machineHint(m.id)}</div>
+      <button class="primary" data-insert="${m.id}" ${canInsert ? "" : "disabled"}>${m.verb} 1 ${state.selected && !slot ? esc(state.selected) : ""}</button>
+    </div>`;
+  }).join("");
+}
+
+function renderShop() {
+  let h = `<div class="shopitem"><span class="e">⛏️</span><div class="info"><b>Faster Generator</b>
+    <div class="d">Lv ${state.genLvl} · ${genRate()} → ${genRate() + 0.5} /s</div></div>
+    <button data-buygen ${state.money >= genCost() ? "" : "disabled"}>${fmt(genCost())}</button></div>`;
+  for (const m of MACHINES) {
+    if (!state.owned[m.id]) {
+      h += `<div class="shopitem"><span class="e">${m.emoji}</span><div class="info"><b>${m.name}</b>
+        <div class="d">${m.desc} · ×${m.mult} value</div></div>
+        <button data-buy="${m.id}" ${state.money >= m.cost ? "" : "disabled"}>${fmt(m.cost)}</button></div>`;
+    } else {
+      const lvl = state.speed[m.id] || 0, max = lvl >= MAX_SPEED;
+      h += `<div class="shopitem"><span class="e">${m.emoji}</span><div class="info"><b>Faster ${m.name}</b>
+        <div class="d">Lv ${lvl}/${MAX_SPEED} · ${fmtTime(machineTime(m.id))}${max ? "" : " → " + fmtTime(machineTime(m.id) * 0.85)}</div></div>
+        <button data-speed="${m.id}" ${!max && state.money >= speedCost(m.id) ? "" : "disabled"}>${max ? "MAX" : fmt(speedCost(m.id))}</button></div>`;
+    }
+  }
+  $("tab-shop").innerHTML = h;
+}
+
+function renderCodex() {
+  const names = Object.keys(state.items).sort((a, b) => state.items[a].order - state.items[b].order);
+  $("tab-codex").innerHTML = `<div class="muted" style="font-size:13px;margin-bottom:6px">${names.length} items discovered</div>` +
+    names.map(n => {
+      const it = state.items[n];
+      const from = it.from ? it.from.split("|") : null;
+      return `<div class="cx"><span class="e">${esc(it.emoji)}</span>
+        <div class="nm">${esc(n)}${it.gen ? '<span class="tag">generated</span>' : ""}
+        <small>${from ? `${M[from[0]].name} + ${esc(from[1])}` : "Starting item"}</small></div>
+        <span class="v">${fmt(it.value)}</span></div>`;
+    }).join("");
+}
+
+function renderRecipes() {
+  const keys = Object.keys(state.known);
+  $("tab-recipes").innerHTML = `<div class="muted" style="font-size:13px;margin-bottom:6px">${keys.length} recipes known</div>` +
+    (keys.length ? keys.map(k => {
+      const [m, inp] = k.split("|"), out = state.known[k];
+      return `<div class="cx"><span class="e">${M[m].emoji}</span>
+        <div class="nm">${esc(state.items[inp].emoji)} ${esc(inp)} → ${esc(state.items[out].emoji)} <b>${esc(out)}</b>
+        <small>${M[m].name}</small></div></div>`;
+    }).join("") : `<div class="empty">Put something in a machine to learn a recipe.</div>`);
+}
+
+function render() {
+  $("money").textContent = fmt(state.money);
+  $("stats").textContent = `${Object.keys(state.items).length} items · ${Object.keys(state.known).length} recipes · earned ${fmt(state.earned)}`;
+  $("genRate").textContent = genRate();
+  renderInventory();
+  renderMachines();
+  if (tab === "shop") renderShop();
+  if (tab === "codex") renderCodex();
+  if (tab === "recipes") renderRecipes();
+  needsRender = false;
+}
+
+/* ---------------- Events ---------------- */
+document.addEventListener("click", e => {
+  const t = e.target.closest("[data-item],[data-insert],[data-buy],[data-speed],[data-buygen],[data-act],[data-tab]");
+  if (!t) return;
+  if (t.dataset.item) { state.selected = state.selected === t.dataset.item ? null : t.dataset.item; dirty(); }
+  else if (t.dataset.insert) insert(t.dataset.insert);
+  else if (t.dataset.buy) buyMachine(t.dataset.buy);
+  else if (t.dataset.speed) buySpeed(t.dataset.speed);
+  else if (t.hasAttribute("data-buygen")) buyGen();
+  else if (t.dataset.act === "sell1") sell(state.selected, 1);
+  else if (t.dataset.act === "sellall") sell(state.selected, state.inv[state.selected]);
+  else if (t.dataset.act === "selleverything") sellEverything();
+  else if (t.dataset.tab) {
+    tab = t.dataset.tab;
+    document.querySelectorAll("[data-tab]").forEach(b => b.classList.toggle("on", b.dataset.tab === tab));
+    ["shop", "codex", "recipes"].forEach(x => $("tab-" + x).hidden = x !== tab);
+    dirty();
+  }
+});
+$("resetBtn").onclick = () => {
+  if (!confirm("Reset all progress?")) return;
+  state = freshState(); save(); dirty();
+};
+$("themeBtn").onclick = () => {
+  const root = document.documentElement;
+  const dark = root.dataset.theme ? root.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+  root.dataset.theme = dark ? "light" : "dark";
+};
+
+/* ---------------- Loop ---------------- */
+let last = performance.now(), saveTimer = 0, lastMoneyBucket = -1;
+function tick(now) {
+  const dt = Math.min(1, (now - last) / 1000); last = now;
+
+  state.genAcc += dt * genRate();
+  if (state.genAcc >= 1) {
+    const n = Math.floor(state.genAcc);
+    state.genAcc -= n; addItem("Cobblestone", n); dirty();
+  }
+  $("genBar").style.width = (state.genAcc * 100) + "%";
+
+  for (const id of Object.keys(state.slots)) {
+    const s = state.slots[id];
+    s.t += dt;
+    const bar = $("pb-" + id);
+    if (bar) bar.style.width = Math.min(100, s.t / s.dur * 100) + "%";
+    if (s.t >= s.dur) finish(id);
+  }
+
+  if (needsRender) render();
+  saveTimer += dt;
+  if (saveTimer > 3) { saveTimer = 0; save(); }
+  requestAnimationFrame(tick);
+}
+addEventListener("beforeunload", save);
+render();
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>
