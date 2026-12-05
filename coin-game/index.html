@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Last Coin Wins</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@400;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: playful tabletop game, cheerful but tidy
+   IDEA: a green felt game table with a pile of gold coins between two players
+   PICTURE: the felt table itself, coins drawn in SVG, players seated on each side
+   COLOUR and TYPE: felt green field, gold coins, coral accent for player 2; Lilita One + Nunito
+   LAYOUT: modest title, table as the hero, players and take-buttons under it, history below */
+:root{color-scheme:light dark;
+ --bg:light-dark(#e9f1ea,#0d1f17);--ink:light-dark(#13261c,#e8f3ec);--mut:light-dark(#4d6657,#9db8a8);
+ --felt:light-dark(#1f7a4d,#15573a);--felt2:light-dark(#176139,#0f4029);--rim:light-dark(#6b3f1f,#4a2a14);
+ --card:light-dark(#ffffff,#163126);--line:light-dark(#cfe0d4,#24463a);
+ --p1:#2f7de1;--p2:#e8584a;--gold:#f5c542}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Nunito,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3vw,40px) max(5vw,16px);max-width:1100px;margin:0 auto}
+h1{font:400 clamp(32px,5vw,48px)/1.05 "Lilita One",Nunito,sans-serif;margin:0 0 4px;text-wrap:balance}
+.sub{color:var(--mut);margin:0 0 18px;max-width:62ch}
+.table{position:relative;border-radius:28px;padding:clamp(14px,2.5vw,26px);background:radial-gradient(ellipse at 50% 35%,var(--felt),var(--felt2));border:10px solid var(--rim);box-shadow:inset 0 0 40px rgba(0,0,0,.35),0 12px 30px rgba(0,0,0,.2)}
+.status{text-align:center;color:#fff;font:400 clamp(20px,3vw,28px)/1.2 "Lilita One",sans-serif;margin:0 0 4px;text-shadow:0 2px 0 rgba(0,0,0,.25)}
+.count{text-align:center;color:#ffe9a8;font-weight:800;margin:0 0 12px}
+.pile{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:clamp(6px,1.4vw,14px);max-width:560px;margin:0 auto;padding:6px}
+.coin{aspect-ratio:1;position:relative;transition:transform .35s ease,opacity .35s ease}
+.coin svg{width:100%;height:100%;display:block;filter:drop-shadow(0 3px 2px rgba(0,0,0,.35))}
+.coin.gone{opacity:0;transform:translateY(-30px) scale(.4)}
+.coin.pick svg{filter:drop-shadow(0 0 8px #fff) drop-shadow(0 3px 2px rgba(0,0,0,.35))}
+.coin.pick{transform:translateY(-6px)}
+.coin.empty{visibility:hidden}
+.players{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;margin-top:18px}
+.pl{background:var(--card);border:2px solid var(--line);border-radius:18px;padding:14px 16px;transition:border-color .2s,box-shadow .2s}
+.pl.on{border-color:var(--c);box-shadow:0 0 0 4px color-mix(in srgb,var(--c) 25%,transparent)}
+.pl .nm{display:flex;align-items:center;gap:10px}
+.dot{width:16px;height:16px;border-radius:50%;background:var(--c);flex:none}
+.pl input{font:800 17px Nunito,sans-serif;color:var(--ink);background:transparent;border:0;border-bottom:2px dashed var(--line);padding:4px 0;width:100%;min-height:36px}
+.pl input:focus{outline:none;border-bottom-color:var(--c)}
+.pl .meta{color:var(--mut);font-size:14px;margin-top:4px}
+.pl .wins{font-weight:800;color:var(--ink)}
+.take{display:flex;justify-content:center;gap:12px;flex-wrap:wrap;margin-top:18px}
+button{font:800 16px Nunito,sans-serif;min-height:44px;border-radius:14px;cursor:pointer;border:2px solid var(--line);background:var(--card);color:var(--ink);padding:0 16px}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+button:disabled{opacity:.4;cursor:not-allowed}
+.big{min-width:110px;min-height:64px;font:400 22px "Lilita One",sans-serif;color:#fff;border:0;background:var(--c,var(--p1));box-shadow:0 5px 0 color-mix(in srgb,var(--c,var(--p1)) 60%,#000)}
+.big:not(:disabled):active{transform:translateY(3px);box-shadow:0 2px 0 color-mix(in srgb,var(--c,var(--p1)) 60%,#000)}
+.big small{display:block;font:700 12px Nunito,sans-serif;opacity:.9}
+.bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:center;margin-top:16px}
+select{font:700 16px Nunito,sans-serif;min-height:44px;border-radius:14px;border:2px solid var(--line);background:var(--card);color:var(--ink);padding:0 10px}
+.log{margin-top:22px;background:var(--card);border:2px solid var(--line);border-radius:18px;padding:12px 16px}
+.log h2{font:400 20px "Lilita One",sans-serif;margin:0 0 6px}
+.log ol{margin:0;padding-left:22px;max-height:220px;overflow:auto}
+.log li{padding:2px 0}
+.log .none{color:var(--mut);margin:0}
+.rules{color:var(--mut);font-size:15px;margin-top:14px}
+.win{position:absolute;inset:0;display:none;place-items:center;border-radius:18px;background:rgba(0,0,0,.45);text-align:center;color:#fff;padding:20px}
+.win.show{display:grid}
+.win .box{background:var(--card);color:var(--ink);border-radius:22px;padding:24px 28px;border:4px solid var(--c);max-width:360px;animation:pop .4s ease}
+.win h3{font:400 34px/1.1 "Lilita One",sans-serif;margin:6px 0;color:var(--c)}
+.win p{margin:0 0 14px}
+@keyframes pop{from{transform:scale(.7);opacity:0}to{transform:scale(1);opacity:1}}
+@media(prefers-reduced-motion:reduce){.coin,.win .box{transition:none;animation:none}}
+@media(max-width:600px){.pile{grid-template-columns:repeat(6,minmax(0,1fr));gap:5px}.big{min-width:90px}.players{gap:8px}.pl{padding:10px 12px}}
+</style>
+</head>
+<body>
+<main class="band">
+ <h1>Last Coin Wins</h1>
+ <p class="sub">18 coins, two players. On your turn take 1, 2 or 3 coins. Whoever takes the very last coin wins.</p>
+
+ <section class="table" aria-label="Game table">
+  <p class="status" id="status" aria-live="polite">Player 1's turn</p>
+  <p class="count" id="count">18 coins left</p>
+  <div class="pile" id="pile"></div>
+  <div class="win" id="win"><div class="box"><div>🏆</div><h3 id="winName">Winner!</h3><p id="winMsg"></p><button id="again" class="big">Play again</button></div></div>
+ </section>
+
+ <div class="take" id="take">
+  <button class="big" data-n="1">Take 1<small>key 1</small></button>
+  <button class="big" data-n="2">Take 2<small>key 2</small></button>
+  <button class="big" data-n="3">Take 3<small>key 3</small></button>
+ </div>
+
+ <div class="players">
+  <div class="pl" id="pl0" style="--c:var(--p1)"><div class="nm"><span class="dot"></span><input id="n0" value="Player 1" aria-label="Player 1 name" maxlength="16"></div><div class="meta">Coins taken: <b id="t0">0</b> · Wins: <span class="wins" id="w0">0</span></div></div>
+  <div class="pl" id="pl1" style="--c:var(--p2)"><div class="nm"><span class="dot"></span><input id="n1" value="Player 2" aria-label="Player 2 name" maxlength="16"></div><div class="meta">Coins taken: <b id="t1">0</b> · Wins: <span class="wins" id="w1">0</span></div></div>
+ </div>
+
+ <div class="bar">
+  <label for="mode" class="sr">Opponent</label>
+  <select id="mode"><option value="2p">2 players</option><option value="cpu">Play vs computer</option></select>
+  <button id="undo">Undo</button>
+  <button id="reset">New game</button>
+ </div>
+
+ <div class="log"><h2>Moves</h2><p class="none" id="none">No moves yet. Player 1 goes first.</p><ol id="log"></ol></div>
+ <p class="rules">Tip: there is a winning trick to this game. Can you find it?</p>
+</main>
+
+<script>
+{
+const START=18,$=id=>document.getElementById(id);
+const coinSvg='<svg viewBox="0 0 100 100" aria-hidden="true"><defs><radialGradient id="g" cx="35%" cy="30%" r="75%"><stop offset="0" stop-color="#fff3b8"/><stop offset=".45" stop-color="#f5c542"/><stop offset="1" stop-color="#b57d12"/></radialGradient></defs><circle cx="50" cy="52" r="46" fill="#8a5a0b"/><circle cx="50" cy="48" r="46" fill="url(#g)"/><circle cx="50" cy="48" r="35" fill="none" stroke="#c48d1c" stroke-width="4"/><text x="50" y="62" text-anchor="middle" font-family="Lilita One,sans-serif" font-size="38" fill="#a8720e">★</text></svg>';
+let left,turn,moves,taken,wins=[0,0],over,busy=false;
+const pile=$('pile');
+pile.innerHTML=Array.from({length:START},(_,i)=>`<div class="coin" data-i="${i}">${coinSvg}</div>`).join('');
+const coins=[...pile.children];
+const names=()=>[$('n0').value.trim()||'Player 1',$('n1').value.trim()||'Player 2'];
+const cpu=()=>$('mode').value==='cpu';
+
+function newGame(){left=START;turn=0;moves=[];taken=[0,0];over=false;busy=false;$('win').classList.remove('show');render()}
+
+function render(){
+ const nm=names();
+ coins.forEach((c,i)=>{c.classList.remove('pick');c.classList.toggle('gone',i>=left)});
+ $('count').textContent=left===1?'1 coin left':left+' coins left';
+ $('status').textContent=over?`${nm[1-turn]} wins!`:(cpu()&&turn===1?'Computer is thinking…':`${nm[turn]}'s turn`);
+ [0,1].forEach(p=>{$('pl'+p).classList.toggle('on',!over&&turn===p);$('t'+p).textContent=taken[p];$('w'+p).textContent=wins[p]});
+ document.querySelectorAll('#take button').forEach(b=>{
+  b.style.setProperty('--c',turn===0?'var(--p1)':'var(--p2)');
+  b.disabled=over||busy||+b.dataset.n>left||(cpu()&&turn===1)});
+ const log=$('log');log.innerHTML='';
+ moves.forEach(m=>{const li=document.createElement('li');li.textContent=`${nm[m.p]} took ${m.n} → ${m.after} left`;log.appendChild(li)});
+ log.scrollTop=log.scrollHeight;
+ $('none').style.display=moves.length?'none':'';
+ $('none').textContent=`No moves yet. ${nm[0]} goes first.`;
+ $('undo').disabled=!moves.length||busy;
+}
+
+function take(n){
+ if(over||n<1||n>3||n>left)return;
+ left-=n;taken[turn]+=n;moves.push({p:turn,n,after:left});
+ if(left===0){over=true;wins[turn]++;turn=1-turn;render();showWin();return}
+ turn=1-turn;render();
+ if(cpu()&&turn===1)cpuMove();
+}
+
+function cpuMove(){
+ busy=true;render();
+ // Winning plan: leave the other player a multiple of 4
+ let n=left%4;if(n===0)n=1+Math.floor(Math.random()*Math.min(3,left));
+ setTimeout(()=>{busy=false;take(n)},800);
+}
+
+function showWin(){
+ const nm=names(),w=1-turn,box=$('win');
+ box.style.setProperty('--c',w===0?'var(--p1)':'var(--p2)');
+ $('winName').textContent=`${nm[w]} wins!`;
+ $('winMsg').textContent=`${nm[w]} took the last coin. Score: ${nm[0]} ${wins[0]}, ${nm[1]} ${wins[1]}`;
+ box.classList.add('show');$('again').focus();
+}
+
+function preview(n){coins.forEach((c,i)=>c.classList.toggle('pick',!over&&n>0&&n<=left&&i>=left-n&&i<left))}
+
+document.querySelectorAll('#take button').forEach(b=>{
+ b.addEventListener('click',()=>take(+b.dataset.n));
+ b.addEventListener('mouseenter',()=>preview(+b.dataset.n));
+ b.addEventListener('focus',()=>preview(+b.dataset.n));
+ b.addEventListener('mouseleave',()=>preview(0));
+ b.addEventListener('blur',()=>preview(0));
+});
+document.addEventListener('keydown',e=>{
+ if(e.target.tagName==='INPUT'||e.target.tagName==='SELECT')return;
+ if(['1','2','3'].includes(e.key)&&!busy&&!(cpu()&&turn===1))take(+e.key);
+});
+$('undo').addEventListener('click',()=>{
+ if(!moves.length||busy)return;
+ const back=()=>{const m=moves.pop();left+=m.n;taken[m.p]-=m.n;if(over){wins[m.p]--;over=false}turn=m.p};
+ back();
+ if(cpu()&&turn===1&&moves.length)back(); // undo the computer's move too
+ $('win').classList.remove('show');render();
+ if(cpu()&&turn===1)cpuMove();
+});
+$('reset').addEventListener('click',newGame);
+$('again').addEventListener('click',newGame);
+$('mode').addEventListener('change',()=>{$('n1').value=cpu()?'Computer':'Player 2';wins=[0,0];newGame()});
+['n0','n1'].forEach(id=>$(id).addEventListener('input',render));
+newGame();
+}
+</script>
+</body>
+</html>
