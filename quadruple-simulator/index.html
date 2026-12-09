@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Quadruple Star Simulator</title>
-<meta name="claude:search" content="An interactive four-body gravity simulator: four equal-mass stars start at random positions and velocities and pull on each other until they settle into a quadruple system, split into binaries, or fling one out. You can re-roll the start, pause, change speed, and watch glowing orbit trails on a dark starfield. Also known as an N-body or four-body problem sandbox.">
+<meta name="claude:search" content="An interactive four-body gravity simulator: four equal-mass stars start at random positions and velocities and pull on each other until they settle into a quadruple system, split into binaries, or fling one out. Optional relativistic corrections make orbits precess and let gravitational waves shrink tight pairs until they merge. You can re-roll the start, pause, change speed and the speed of light, and watch permanent orbit trails on a dark starfield. Also known as an N-body or four-body problem sandbox.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Jost:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
@@ -41,6 +41,7 @@ th{color:var(--dim);font-weight:400;font-size:14px}
 th:first-child,td:first-child{text-align:left}
 .dot{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:8px;vertical-align:-1px}
 .tag{font-size:14px;padding:2px 8px;border-radius:6px;background:#2a2748}
+.tag.mrg{background:#3b2a5a;color:#dcc8ff}
 .tag.esc{background:#5a1f2e;color:#ffb3c0}
 .facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .fact{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
@@ -55,7 +56,7 @@ p.note{color:var(--dim);font-size:14px;margin:14px 0 0}
 <body>
 <div class="band">
   <h1>Four stars, one sky</h1>
-  <p class="sub">Four stars of equal mass start at random places with random speeds. Gravity does the rest: they may settle into a quadruple system, pair up into two binaries, or throw one star out.</p>
+  <p class="sub">Four stars of equal mass start at random places with random speeds. Gravity does the rest: they may settle into a quadruple system, pair up into two binaries, or throw one star out. Turn on relativity to watch orbits precess, and tight pairs spiral in and merge.</p>
 </div>
 <div class="band" style="padding-top:0">
   <div class="sky" id="sky">
@@ -67,11 +68,20 @@ p.note{color:var(--dim);font-size:14px;margin:14px 0 0}
     <button class="main" id="reroll">New random start</button>
     <button id="pause">Pause</button>
     <button id="replay">Replay this start</button>
+    <button id="clear">Clear trails</button>
     <label>Speed <input type="range" id="speed" min="0" max="100" value="45"></label>
     <label>Start <select id="mode">
       <option value="bound">Bound (always negative energy)</option>
       <option value="wild">Fully random (may fly apart)</option>
     </select></label>
+  </div>
+  <div class="ctl">
+    <label>Relativity <select id="rel">
+      <option value="0">Off (Newtonian)</option>
+      <option value="1">1PN: orbits precess</option>
+      <option value="2" selected>1PN + gravitational waves: pairs spiral in and merge</option>
+    </select></label>
+    <label>Speed of light <input type="range" id="cl" min="5" max="60" value="25"> <span id="clv">c = 25</span></label>
     <label><input type="checkbox" id="trails" checked> Trails</label>
     <label><input type="checkbox" id="follow" checked> Auto-zoom</label>
   </div>
@@ -79,19 +89,21 @@ p.note{color:var(--dim);font-size:14px;margin:14px 0 0}
     <div>
       <h2>The stars</h2>
       <table>
-        <thead><tr><th>Star</th><th>Distance</th><th>Speed</th><th class="hide-s">Nearest</th><th>State</th></tr></thead>
+        <thead><tr><th>Star</th><th>Mass</th><th>Distance</th><th>Speed</th><th class="hide-s">Nearest</th><th>State</th></tr></thead>
         <tbody id="rows"></tbody>
       </table>
     </div>
     <div>
       <h2>The system</h2>
       <div class="facts">
-        <div class="fact"><b id="fE">–</b><span>Total energy</span></div>
-        <div class="fact"><b id="fErr">–</b><span>Energy drift</span></div>
+        <div class="fact"><b id="fE">–</b><span>Newtonian energy</span></div>
+        <div class="fact"><b id="fErr">–</b><span>Energy change since start</span></div>
+        <div class="fact"><b id="fV">–</b><span>Fastest star, v / c</span></div>
+        <div class="fact"><b id="fM">0</b><span>Mergers</span></div>
         <div class="fact"><b id="fQ">–</b><span>Virial ratio K/|U|</span></div>
         <div class="fact"><b id="fSeed">–</b><span>Start number</span></div>
       </div>
-      <p class="note">Units: G = 1, each star has mass 1. A star is marked escaping when it is moving away faster than the other three can hold it. Drag the sky to pan, scroll or pinch to zoom (turns auto-zoom off).</p>
+      <p class="note">Units: G = 1, each star starts with mass 1. Lowering c makes relativity stronger. Relativity is added pair by pair with the post-Newtonian two-body terms (1PN for precession, 2.5PN for gravitational-wave loss); it is an approximation, not full general relativity. With waves on, Newtonian energy falls as the waves carry it away. Two stars merge when they get within about 6GM/c² of each other. A star is marked escaping when it is moving away faster than the rest can hold it. Drag the sky to pan, scroll or pinch to zoom (turns auto-zoom off).</p>
     </div>
   </div>
 </div>
@@ -99,38 +111,40 @@ p.note{color:var(--dim);font-size:14px;margin:14px 0 0}
 {
 const COLORS=['#ffcf6e','#ff7a8a','#7cc8ff','#9ef0b0'];
 const NAMES=['Amber','Rose','Sky','Mint'];
-const N=4,M=1,G=1,EPS=0.015,EPS2=EPS*EPS,TRAIL=900;
+const G=1,EPS=0.006,EPS2=EPS*EPS,TRAILMAX=30000;
 const cv=document.getElementById('cv'),ctx=cv.getContext('2d'),sky=document.getElementById('sky');
 const $=id=>document.getElementById(id);
-let bodies=[],t=0,E0=0,seed=0,paused=false,trailsOn=true,follow=true;
+let bodies=[],ghosts=[],flashes=[],t=0,E0=0,seed=0,merges=0,paused=false,trailsOn=true,follow=true;
+let rel=2,C=25;
 let cam={x:0,y:0,s:120},dpr=1,W=0,H=0,stars=[];
 
 function rng(s){return()=>{s|=0;s=s+0x6D2B79F5|0;let r=Math.imul(s^s>>>15,1|s);r=r+Math.imul(r^r>>>7,61|r)^r;return((r^r>>>14)>>>0)/4294967296}}
+function mix(a,b){const h=c=>[1,3,5].map(i=>parseInt(c.slice(i,i+2),16));const x=h(a),y=h(b);return'#'+x.map((v,i)=>Math.round((v+y[i])/2).toString(16).padStart(2,'0')).join('')}
 
 function energy(){
   let K=0,U=0;
-  for(const b of bodies)K+=0.5*M*(b.vx*b.vx+b.vy*b.vy);
-  for(let i=0;i<N;i++)for(let j=i+1;j<N;j++){const dx=bodies[i].x-bodies[j].x,dy=bodies[i].y-bodies[j].y;U-=G*M*M/Math.sqrt(dx*dx+dy*dy+EPS2)}
+  for(const b of bodies)K+=0.5*b.m*(b.vx*b.vx+b.vy*b.vy);
+  for(let i=0;i<bodies.length;i++)for(let j=i+1;j<bodies.length;j++){const a=bodies[i],b=bodies[j],dx=a.x-b.x,dy=a.y-b.y;U-=G*a.m*b.m/Math.sqrt(dx*dx+dy*dy+EPS2)}
   return{K,U,E:K+U};
 }
 function centre(){
-  let x=0,y=0,vx=0,vy=0;
-  for(const b of bodies){x+=b.x;y+=b.y;vx+=b.vx;vy+=b.vy}
-  return{x:x/N,y:y/N,vx:vx/N,vy:vy/N};
+  let x=0,y=0,vx=0,vy=0,m=0;
+  for(const b of bodies){x+=b.m*b.x;y+=b.m*b.y;vx+=b.m*b.vx;vy+=b.m*b.vy;m+=b.m}
+  return{x:x/m,y:y/m,vx:vx/m,vy:vy/m};
 }
 function init(s){
-  seed=s;const r=rng(s);bodies=[];
-  for(let i=0;i<N;i++){
+  seed=s;const r=rng(s);bodies=[];ghosts=[];flashes=[];merges=0;
+  for(let i=0;i<4;i++){
     let x,y,ok;
     do{x=(r()*2-1)*1.6;y=(r()*2-1)*1.6;ok=bodies.every(b=>Math.hypot(b.x-x,b.y-y)>0.45)}while(!ok);
     const sp=r()*0.9,a=r()*Math.PI*2;
-    bodies.push({x,y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,ax:0,ay:0,trail:[],c:COLORS[i]});
+    bodies.push({x,y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,ax:0,ay:0,m:1,trail:[],c:COLORS[i],name:NAMES[i]});
   }
   const c=centre();
   for(const b of bodies){b.x-=c.x;b.y-=c.y;b.vx-=c.vx;b.vy-=c.vy}
   if($('mode').value==='bound'){
-    // scale speeds so K/|U| lands between 0.15 and 0.6: always bound, never too still
-    const {K,U}=energy(),q=0.15+r()*0.45;
+    // scale speeds so K/|U| lands between 0.3 and 0.7: always bound, never too still
+    const {K,U}=energy(),q=0.3+r()*0.4;
     const f=K>1e-9?Math.sqrt(q*Math.abs(U)/K):1;
     for(const b of bodies){b.vx*=f;b.vy*=f}
   }
@@ -138,16 +152,43 @@ function init(s){
   cam={x:0,y:0,s:Math.min(W,H)/5||120};
   $('fSeed').textContent=s;
 }
+// pairwise post-Newtonian two-body accelerations (Kidder 1995): 1PN conservative + 2.5PN radiation reaction
 function accel(){
   for(const b of bodies){b.ax=0;b.ay=0}
-  let minT=Infinity;
-  for(let i=0;i<N;i++)for(let j=i+1;j<N;j++){
-    const a=bodies[i],b=bodies[j],dx=b.x-a.x,dy=b.y-a.y,r2=dx*dx+dy*dy+EPS2,r=Math.sqrt(r2),f=G*M/(r2*r);
-    a.ax+=f*dx;a.ay+=f*dy;b.ax-=f*dx;b.ay-=f*dy;
-    const dvx=b.vx-a.vx,dvy=b.vy-a.vy,v=Math.sqrt(dvx*dvx+dvy*dvy)+1e-9;
-    minT=Math.min(minT,r/v,Math.sqrt(r2*r/(2*G*M)));
+  let minT=Infinity;const c2=C*C,c5=c2*c2*C;
+  for(let i=0;i<bodies.length;i++)for(let j=i+1;j<bodies.length;j++){
+    const a=bodies[i],b=bodies[j],M=a.m+b.m,eta=a.m*b.m/(M*M),GM=G*M;
+    const dx=a.x-b.x,dy=a.y-b.y,r2=dx*dx+dy*dy+EPS2,r=Math.sqrt(r2),nx=dx/r,ny=dy/r;
+    const vx=a.vx-b.vx,vy=a.vy-b.vy,v2=vx*vx+vy*vy,rd=nx*vx+ny*vy;
+    let fn=-GM/r2,fv=0;
+    if(rel>=1){
+      fn+=-(GM/(c2*r2))*((1+3*eta)*v2-2*(2+eta)*GM/r-1.5*eta*rd*rd);
+      fv+=(GM/(c2*r2))*2*(2-eta)*rd;
+    }
+    if(rel>=2){
+      const k=1.6*eta*GM*GM/(c5*r2*r);
+      fn+=k*rd*(3*v2+17/3*GM/r);
+      fv+=-k*(v2+3*GM/r);
+    }
+    const arx=fn*nx+fv*vx,ary=fn*ny+fv*vy;
+    a.ax+=b.m/M*arx;a.ay+=b.m/M*ary;b.ax-=a.m/M*arx;b.ay-=a.m/M*ary;
+    minT=Math.min(minT,r/(Math.sqrt(v2)+1e-9),Math.sqrt(r2*r/(2*GM)));
   }
   return minT;
+}
+function mergeCheck(){
+  if(rel===0)return;
+  for(let i=0;i<bodies.length;i++)for(let j=i+1;j<bodies.length;j++){
+    const a=bodies[i],b=bodies[j],M=a.m+b.m,rm=6*G*M/(C*C);
+    if(Math.hypot(a.x-b.x,a.y-b.y)<rm){
+      const n={x:(a.m*a.x+b.m*b.x)/M,y:(a.m*a.y+b.m*b.y)/M,vx:(a.m*a.vx+b.m*b.vx)/M,vy:(a.m*a.vy+b.m*b.vy)/M,ax:0,ay:0,m:M,trail:[],c:mix(a.c,b.c),name:a.name+'+'+b.name};
+      n.trail.push([n.x,n.y]);
+      ghosts.push({trail:a.trail,c:a.c},{trail:b.trail,c:b.c});
+      flashes.push({x:n.x,y:n.y,age:0,c:n.c});
+      bodies.splice(j,1);bodies.splice(i,1,n);merges++;
+      accel();return;
+    }
+  }
 }
 let tau=0.01;
 function step(dt){
@@ -155,44 +196,48 @@ function step(dt){
   for(const b of bodies){b.vx+=b.ax*dt/2;b.vy+=b.ay*dt/2;b.x+=b.vx*dt;b.y+=b.vy*dt}
   tau=accel();
   for(const b of bodies){b.vx+=b.ax*dt/2;b.vy+=b.ay*dt/2}
-  t+=dt;
+  t+=dt;mergeCheck();
+  // record a trail point every short distance travelled, so fast orbits stay smooth
+  for(const b of bodies){const l=b.trail[b.trail.length-1];if(!l||Math.abs(b.x-l[0])+Math.abs(b.y-l[1])>0.006){b.trail.push([b.x,b.y]);if(b.trail.length>TRAILMAX)b.trail=b.trail.filter((p,k)=>k%2===0||k===b.trail.length-1)}}
 }
 function advance(span){
   let done=0,n=0;
-  while(done<span&&n<4000){const dt=Math.min(Math.max(0.02*tau,1e-6),span-done);step(dt);done+=dt;n++}
+  while(done<span&&n<6000){const dt=Math.min(Math.max(0.02*tau,1e-7),span-done);step(dt);done+=dt;n++}
 }
 
 function status(){
-  const out=[];
-  for(let i=0;i<N;i++){
-    const b=bodies[i];let x=0,y=0,vx=0,vy=0;
-    for(let j=0;j<N;j++)if(j!==i){x+=bodies[j].x;y+=bodies[j].y;vx+=bodies[j].vx;vy+=bodies[j].vy}
-    x/=3;y/=3;vx/=3;vy/=3;
+  return bodies.map((b,i)=>{
+    let x=0,y=0,vx=0,vy=0,m=0;
+    for(const o of bodies)if(o!==b){x+=o.m*o.x;y+=o.m*o.y;vx+=o.m*o.vx;vy+=o.m*o.vy;m+=o.m}
+    if(!m)return{esc:false,r:0,v:Math.hypot(b.vx,b.vy),near:-1,nd:0};
+    x/=m;y/=m;vx/=m;vy/=m;
     const dx=b.x-x,dy=b.y-y,dvx=b.vx-vx,dvy=b.vy-vy,r=Math.hypot(dx,dy);
-    const mu=M*3*M/(4*M),e=0.5*mu*(dvx*dvx+dvy*dvy)-G*M*3*M/r,out_=dx*dvx+dy*dvy>0;
+    const e=0.5*(b.m*m/(b.m+m))*(dvx*dvx+dvy*dvy)-G*b.m*m/r;
     let near=-1,nd=Infinity;
-    for(let j=0;j<N;j++)if(j!==i){const d=Math.hypot(bodies[j].x-b.x,bodies[j].y-b.y);if(d<nd){nd=d;near=j}}
-    out.push({esc:e>0&&out_&&r>3,r,v:Math.hypot(b.vx,b.vy),near,nd});
-  }
-  return out;
+    bodies.forEach((o,j)=>{if(j!==i){const d=Math.hypot(o.x-b.x,o.y-b.y);if(d<nd){nd=d;near=j}}});
+    return{esc:e>0&&dx*dvx+dy*dvy>0&&r>3,r,v:Math.hypot(b.vx,b.vy),near,nd};
+  });
 }
 function verdict(st){
-  const esc=st.filter(s=>s.esc).length;
-  if(esc>=3)return'The system has broken up';
-  if(esc===2)return'Two stars ejected: a binary remains';
-  if(esc===1)return'One star ejected: a triple remains';
-  // pairs that are each other's nearest neighbour and tightly bound
-  const pairs=[];
-  for(let i=0;i<N;i++){const j=st[i].near;if(st[j].near===i&&i<j){
-    const a=bodies[i],b=bodies[j],dv=Math.hypot(a.vx-b.vx,a.vy-b.vy),r=Math.hypot(a.x-b.x,a.y-b.y);
-    if(0.25*dv*dv-1/r<0)pairs.push([i,j]);}}
-  if(pairs.length===2){
-    const [p,q]=pairs,d=(a,b)=>Math.hypot((bodies[a[0]].x+bodies[a[1]].x-bodies[b[0]].x-bodies[b[1]].x)/2,(bodies[a[0]].y+bodies[a[1]].y-bodies[b[0]].y-bodies[b[1]].y)/2);
-    const sep=Math.max(Math.hypot(bodies[p[0]].x-bodies[p[1]].x,bodies[p[0]].y-bodies[p[1]].y),Math.hypot(bodies[q[0]].x-bodies[q[1]].x,bodies[q[0]].y-bodies[q[1]].y));
-    if(d(p,q)>2.5*sep)return'Quadruple: two binaries orbiting each other';
+  const n=bodies.length,esc=st.filter(s=>s.esc).length,kept=n-esc;
+  const pre=merges?`${merges} merger${merges>1?'s':''}: `:'';
+  if(n===1)return pre+'everything merged into one star';
+  if(kept<=1&&n>1)return pre+'the system has broken up';
+  if(esc)return pre+`${esc} ejected, ${kept===2?'a binary':kept===3?'a triple':'a group of '+kept} remains`;
+  if(n===4){
+    const pairs=[];
+    for(let i=0;i<4;i++){const j=st[i].near;if(j>i&&st[j].near===i){
+      const a=bodies[i],b=bodies[j],dv=Math.hypot(a.vx-b.vx,a.vy-b.vy),r=Math.hypot(a.x-b.x,a.y-b.y);
+      if(0.25*dv*dv-1/r<0)pairs.push([a,b]);}}
+    if(pairs.length===2){
+      const mid=p=>[(p[0].x+p[1].x)/2,(p[0].y+p[1].y)/2],sep=p=>Math.hypot(p[0].x-p[1].x,p[0].y-p[1].y);
+      const [m1,m2]=pairs.map(mid);
+      if(Math.hypot(m1[0]-m2[0],m1[1]-m2[1])>2.5*Math.max(sep(pairs[0]),sep(pairs[1])))return'Quadruple: two binaries orbiting each other';
+    }
+    if(t<5)return'Stars falling together…';
+    return'Bound quadruple: all four held together';
   }
-  if(t<5)return'Stars falling together…';
-  return'Bound quadruple: all four held together';
+  return pre+(n===2?'a bound binary':'a bound triple');
 }
 
 function resize(){
@@ -203,7 +248,7 @@ function resize(){
 const ro=new ResizeObserver(resize);ro.observe(sky);resize();
 
 function frameCamera(st){
-  const kept=bodies.filter((b,i)=>!st[i].esc);const set=kept.length?kept:bodies;
+  const kept=bodies.filter((b,i)=>!st[i].esc);const set=kept.length>=2?kept:bodies;
   let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity;
   for(const b of set){x0=Math.min(x0,b.x);x1=Math.max(x1,b.x);y0=Math.min(y0,b.y);y1=Math.max(y1,b.y)}
   const cx=(x0+x1)/2,cy=(y0+y1)/2,span=Math.max(x1-x0,(y1-y0)*W/H,1.2);
@@ -213,59 +258,68 @@ function frameCamera(st){
 }
 const sx=x=>W/2+(x-cam.x)*cam.s,sy=y=>H/2+(y-cam.y)*cam.s;
 
-function draw(st){
+function path(tr,c){
+  if(tr.length<2)return;
+  ctx.strokeStyle=c;ctx.beginPath();ctx.moveTo(sx(tr[0][0]),sy(tr[0][1]));
+  for(let k=1;k<tr.length;k++)ctx.lineTo(sx(tr[k][0]),sy(tr[k][1]));
+  ctx.stroke();
+}
+function draw(){
   ctx.clearRect(0,0,W,H);
   for(const s of stars){ctx.fillStyle=`rgba(242,238,230,${s.a})`;ctx.fillRect(s.x,s.y,s.s,s.s)}
-  if(trailsOn)for(const b of bodies){
-    const tr=b.trail;if(tr.length<2)continue;
-    for(let k=1;k<tr.length;k++){
-      ctx.strokeStyle=b.c;ctx.globalAlpha=(k/tr.length)*0.7;ctx.lineWidth=1.6;
-      ctx.beginPath();ctx.moveTo(sx(tr[k-1][0]),sy(tr[k-1][1]));ctx.lineTo(sx(tr[k][0]),sy(tr[k][1]));ctx.stroke();
-    }
+  if(trailsOn){
+    ctx.lineWidth=1.4;ctx.lineJoin='round';ctx.globalAlpha=0.75;
+    for(const g of ghosts)path(g.trail,g.c);
+    for(const b of bodies)path(b.trail,b.c);
+    ctx.globalAlpha=1;
   }
-  ctx.globalAlpha=1;
   const c=centre();
   ctx.strokeStyle='rgba(242,238,230,.35)';ctx.lineWidth=1;
   ctx.beginPath();ctx.moveTo(sx(c.x)-6,sy(c.y));ctx.lineTo(sx(c.x)+6,sy(c.y));ctx.moveTo(sx(c.x),sy(c.y)-6);ctx.lineTo(sx(c.x),sy(c.y)+6);ctx.stroke();
-  bodies.forEach((b,i)=>{
-    const X=sx(b.x),Y=sy(b.y);
-    const g=ctx.createRadialGradient(X,Y,0,X,Y,22);g.addColorStop(0,b.c);g.addColorStop(0.25,b.c+'88');g.addColorStop(1,b.c+'00');
-    ctx.fillStyle=g;ctx.beginPath();ctx.arc(X,Y,22,0,7);ctx.fill();
-    ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(X,Y,3.2,0,7);ctx.fill();
+  flashes=flashes.filter(f=>f.age<1);
+  for(const f of flashes){f.age+=0.012;ctx.strokeStyle=f.c;ctx.globalAlpha=1-f.age;ctx.lineWidth=2;ctx.beginPath();ctx.arc(sx(f.x),sy(f.y),8+f.age*90,0,7);ctx.stroke();ctx.globalAlpha=1}
+  for(const b of bodies){
+    const X=sx(b.x),Y=sy(b.y),R=22*Math.sqrt(b.m);
+    const g=ctx.createRadialGradient(X,Y,0,X,Y,R);g.addColorStop(0,b.c);g.addColorStop(0.25,b.c+'88');g.addColorStop(1,b.c+'00');
+    ctx.fillStyle=g;ctx.beginPath();ctx.arc(X,Y,R,0,7);ctx.fill();
+    ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(X,Y,3.2*Math.sqrt(b.m),0,7);ctx.fill();
     if(X<0||X>W||Y<0||Y>H){ // off-screen arrow
       const ax=Math.min(Math.max(X,18),W-18),ay=Math.min(Math.max(Y,46),H-18),an=Math.atan2(Y-ay,X-ax);
       ctx.save();ctx.translate(ax,ay);ctx.rotate(an);ctx.fillStyle=b.c;ctx.beginPath();ctx.moveTo(10,0);ctx.lineTo(-6,-7);ctx.lineTo(-6,7);ctx.fill();ctx.restore();
     }
-  });
+  }
 }
 
 function table(st){
-  $('rows').innerHTML=st.map((s,i)=>`<tr><td><span class="dot" style="background:${COLORS[i]}"></span>${NAMES[i]}</td><td>${s.r.toFixed(2)}</td><td>${s.v.toFixed(2)}</td><td class="hide-s">${NAMES[s.near]} · ${s.nd.toFixed(2)}</td><td><span class="tag ${s.esc?'esc':''}">${s.esc?'Escaping':'Bound'}</span></td></tr>`).join('');
+  $('rows').innerHTML=st.map((s,i)=>{const b=bodies[i];return`<tr><td><span class="dot" style="background:${b.c}"></span>${b.name}</td><td>${b.m}</td><td>${s.r.toFixed(2)}</td><td>${s.v.toFixed(2)}</td><td class="hide-s">${s.near<0?'–':bodies[s.near].name+' · '+s.nd.toFixed(2)}</td><td><span class="tag ${s.esc?'esc':b.m>1?'mrg':''}">${s.esc?'Escaping':b.m>1?'Merged':'Bound'}</span></td></tr>`}).join('');
   const e=energy();
   $('fE').textContent=e.E.toFixed(3);
-  $('fErr').textContent=(Math.abs((e.E-E0)/E0)*100).toFixed(3)+'%';
-  $('fQ').textContent=(e.K/Math.abs(e.U)).toFixed(2);
+  $('fErr').textContent=((e.E-E0)/Math.abs(E0)*100).toFixed(2)+'%';
+  $('fQ').textContent=(e.K/Math.abs(e.U||1)).toFixed(2);
+  $('fM').textContent=merges;
+  $('fV').textContent=rel?(Math.max(...st.map(s=>s.v))/C).toFixed(3):'–';
 }
 
-let last=performance.now(),acc=0,lastUI=0;
+let last=performance.now(),lastUI=0;
 function loop(now){
   const real=Math.min((now-last)/1000,0.05);last=now;
-  const speed=0.05*Math.pow(10,$('speed').value/50); // 0.05x .. 5x sim-units per second
+  const speed=0.05*Math.pow(10,$('speed').value/50);
   if(!paused){
     advance(real*speed*8);
-    acc+=real;
-    if(acc>0.016){acc=0;for(const b of bodies){b.trail.push([b.x,b.y]);if(b.trail.length>TRAIL)b.trail.shift()}}
   }
   const st=status();
   if(follow)frameCamera(st);
-  draw(st);
-  if(now-lastUI>200){lastUI=now;table(st);$('verdict').textContent=verdict(st);$('clock').textContent='t = '+t.toFixed(1)}
+  draw();
+  if(now-lastUI>200){lastUI=now;table(st);$('verdict').textContent=verdict(st).replace(/^./,c=>c.toUpperCase());$('clock').textContent='t = '+t.toFixed(1)}
   requestAnimationFrame(loop);
 }
 
 $('reroll').onclick=()=>init(Math.floor(Math.random()*1e6));
 $('replay').onclick=()=>init(seed);
+$('clear').onclick=()=>{ghosts=[];for(const b of bodies)b.trail=[]};
 $('mode').onchange=()=>init(Math.floor(Math.random()*1e6));
+$('rel').onchange=e=>{rel=+e.target.value;init(seed)};
+$('cl').oninput=e=>{C=+e.target.value;$('clv').textContent='c = '+C};
 $('pause').onclick=e=>{paused=!paused;e.target.textContent=paused?'Play':'Pause'};
 $('trails').onchange=e=>{trailsOn=e.target.checked};
 $('follow').onchange=e=>{follow=e.target.checked};
