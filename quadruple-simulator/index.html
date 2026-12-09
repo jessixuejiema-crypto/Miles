@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quadruple Star Simulator</title>
+<meta name="claude:search" content="An interactive four-body gravity simulator: four equal-mass stars start at random positions and velocities and pull on each other until they settle into a quadruple system, split into binaries, or fling one out. You can re-roll the start, pause, change speed, and watch glowing orbit trails on a dark starfield. Also known as an N-body or four-body problem sandbox.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Jost:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/*
+VOICE: quiet observatory at night, precise numbers, lots of dark air.
+IDEA: an astronomer's live plate: the sky itself is the instrument, readouts sit in its margin.
+PICTURE: the full-width starfield canvas with four glowing stars and their trails.
+COLOUR and TYPE: ink-violet night #0c0b16, starlight #f2eee6, four star hues; Jost throughout.
+LAYOUT: modest title, big sky, control row, then per-star readout table and the verdict.
+*/
+:root{color-scheme:dark;--bg:#0c0b16;--panel:#15132a;--line:#2a2748;--ink:#f2eee6;--dim:#a39fbe;--acc:#ffcf6e}
+:root[data-theme=light],:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Jost,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3vw,40px) max(4vw,16px);max-width:1240px;margin:0 auto}
+h1{font-size:clamp(28px,4vw,44px);line-height:1.05;margin:0 0 6px;font-weight:700;text-wrap:balance}
+.sub{color:var(--dim);margin:0;max-width:68ch}
+.sky{position:relative;height:min(68vh,640px);min-height:340px;border-radius:14px;overflow:hidden;background:radial-gradient(ellipse at 50% 40%,#1b1836 0%,#0c0b16 70%);border:1px solid var(--line)}
+.sky canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+.verdict{position:absolute;left:14px;top:12px;font-weight:600;font-size:17px;background:#0c0b16cc;padding:6px 12px;border-radius:8px;pointer-events:none}
+.clock{position:absolute;right:14px;top:12px;color:var(--dim);font-size:14px;background:#0c0b16cc;padding:6px 12px;border-radius:8px;pointer-events:none;font-variant-numeric:tabular-nums}
+.ctl{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:14px}
+button,select{font:600 16px Jost,sans-serif;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:10px;min-height:44px;padding:0 16px;cursor:pointer}
+button.main{background:var(--acc);color:#1a1530;border-color:var(--acc)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+label{display:flex;align-items:center;gap:8px;color:var(--dim);font-size:15px;min-height:44px}
+input[type=range]{width:120px;accent-color:var(--acc)}
+input[type=checkbox]{width:20px;height:20px;accent-color:var(--acc)}
+.grid{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:24px;margin-top:22px}
+@media(max-width:800px){.grid{grid-template-columns:minmax(0,1fr)}}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th{color:var(--dim);font-weight:400;font-size:14px}
+th:first-child,td:first-child{text-align:left}
+.dot{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:8px;vertical-align:-1px}
+.tag{font-size:14px;padding:2px 8px;border-radius:6px;background:#2a2748}
+.tag.esc{background:#5a1f2e;color:#ffb3c0}
+.facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.fact{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.fact b{display:block;font-size:24px;font-variant-numeric:tabular-nums}
+.fact span{color:var(--dim);font-size:14px}
+h2{font-size:20px;margin:0 0 10px}
+p.note{color:var(--dim);font-size:14px;margin:14px 0 0}
+@media(max-width:600px){table{font-size:13px}.hide-s{display:none}.sky{height:56vh}}
+@media(prefers-reduced-motion:reduce){.sky{transition:none}}
+</style>
+</head>
+<body>
+<div class="band">
+  <h1>Four stars, one sky</h1>
+  <p class="sub">Four stars of equal mass start at random places with random speeds. Gravity does the rest: they may settle into a quadruple system, pair up into two binaries, or throw one star out.</p>
+</div>
+<div class="band" style="padding-top:0">
+  <div class="sky" id="sky">
+    <canvas id="cv"></canvas>
+    <div class="verdict" id="verdict">Starting…</div>
+    <div class="clock" id="clock">t = 0.0</div>
+  </div>
+  <div class="ctl">
+    <button class="main" id="reroll">New random start</button>
+    <button id="pause">Pause</button>
+    <button id="replay">Replay this start</button>
+    <label>Speed <input type="range" id="speed" min="0" max="100" value="45"></label>
+    <label>Start <select id="mode">
+      <option value="bound">Bound (always negative energy)</option>
+      <option value="wild">Fully random (may fly apart)</option>
+    </select></label>
+    <label><input type="checkbox" id="trails" checked> Trails</label>
+    <label><input type="checkbox" id="follow" checked> Auto-zoom</label>
+  </div>
+  <div class="grid">
+    <div>
+      <h2>The stars</h2>
+      <table>
+        <thead><tr><th>Star</th><th>Distance</th><th>Speed</th><th class="hide-s">Nearest</th><th>State</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+    <div>
+      <h2>The system</h2>
+      <div class="facts">
+        <div class="fact"><b id="fE">–</b><span>Total energy</span></div>
+        <div class="fact"><b id="fErr">–</b><span>Energy drift</span></div>
+        <div class="fact"><b id="fQ">–</b><span>Virial ratio K/|U|</span></div>
+        <div class="fact"><b id="fSeed">–</b><span>Start number</span></div>
+      </div>
+      <p class="note">Units: G = 1, each star has mass 1. A star is marked escaping when it is moving away faster than the other three can hold it. Drag the sky to pan, scroll or pinch to zoom (turns auto-zoom off).</p>
+    </div>
+  </div>
+</div>
+<script>
+{
+const COLORS=['#ffcf6e','#ff7a8a','#7cc8ff','#9ef0b0'];
+const NAMES=['Amber','Rose','Sky','Mint'];
+const N=4,M=1,G=1,EPS=0.015,EPS2=EPS*EPS,TRAIL=900;
+const cv=document.getElementById('cv'),ctx=cv.getContext('2d'),sky=document.getElementById('sky');
+const $=id=>document.getElementById(id);
+let bodies=[],t=0,E0=0,seed=0,paused=false,trailsOn=true,follow=true;
+let cam={x:0,y:0,s:120},dpr=1,W=0,H=0,stars=[];
+
+function rng(s){return()=>{s|=0;s=s+0x6D2B79F5|0;let r=Math.imul(s^s>>>15,1|s);r=r+Math.imul(r^r>>>7,61|r)^r;return((r^r>>>14)>>>0)/4294967296}}
+
+function energy(){
+  let K=0,U=0;
+  for(const b of bodies)K+=0.5*M*(b.vx*b.vx+b.vy*b.vy);
+  for(let i=0;i<N;i++)for(let j=i+1;j<N;j++){const dx=bodies[i].x-bodies[j].x,dy=bodies[i].y-bodies[j].y;U-=G*M*M/Math.sqrt(dx*dx+dy*dy+EPS2)}
+  return{K,U,E:K+U};
+}
+function centre(){
+  let x=0,y=0,vx=0,vy=0;
+  for(const b of bodies){x+=b.x;y+=b.y;vx+=b.vx;vy+=b.vy}
+  return{x:x/N,y:y/N,vx:vx/N,vy:vy/N};
+}
+function init(s){
+  seed=s;const r=rng(s);bodies=[];
+  for(let i=0;i<N;i++){
+    let x,y,ok;
+    do{x=(r()*2-1)*1.6;y=(r()*2-1)*1.6;ok=bodies.every(b=>Math.hypot(b.x-x,b.y-y)>0.45)}while(!ok);
+    const sp=r()*0.9,a=r()*Math.PI*2;
+    bodies.push({x,y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,ax:0,ay:0,trail:[],c:COLORS[i]});
+  }
+  const c=centre();
+  for(const b of bodies){b.x-=c.x;b.y-=c.y;b.vx-=c.vx;b.vy-=c.vy}
+  if($('mode').value==='bound'){
+    // scale speeds so K/|U| lands between 0.15 and 0.6: always bound, never too still
+    const {K,U}=energy(),q=0.15+r()*0.45;
+    const f=K>1e-9?Math.sqrt(q*Math.abs(U)/K):1;
+    for(const b of bodies){b.vx*=f;b.vy*=f}
+  }
+  t=0;E0=energy().E;accel();
+  cam={x:0,y:0,s:Math.min(W,H)/5||120};
+  $('fSeed').textContent=s;
+}
+function accel(){
+  for(const b of bodies){b.ax=0;b.ay=0}
+  let minT=Infinity;
+  for(let i=0;i<N;i++)for(let j=i+1;j<N;j++){
+    const a=bodies[i],b=bodies[j],dx=b.x-a.x,dy=b.y-a.y,r2=dx*dx+dy*dy+EPS2,r=Math.sqrt(r2),f=G*M/(r2*r);
+    a.ax+=f*dx;a.ay+=f*dy;b.ax-=f*dx;b.ay-=f*dy;
+    const dvx=b.vx-a.vx,dvy=b.vy-a.vy,v=Math.sqrt(dvx*dvx+dvy*dvy)+1e-9;
+    minT=Math.min(minT,r/v,Math.sqrt(r2*r/(2*G*M)));
+  }
+  return minT;
+}
+let tau=0.01;
+function step(dt){
+  // kick-drift-kick leapfrog with a step chosen from the closest encounter
+  for(const b of bodies){b.vx+=b.ax*dt/2;b.vy+=b.ay*dt/2;b.x+=b.vx*dt;b.y+=b.vy*dt}
+  tau=accel();
+  for(const b of bodies){b.vx+=b.ax*dt/2;b.vy+=b.ay*dt/2}
+  t+=dt;
+}
+function advance(span){
+  let done=0,n=0;
+  while(done<span&&n<4000){const dt=Math.min(Math.max(0.02*tau,1e-6),span-done);step(dt);done+=dt;n++}
+}
+
+function status(){
+  const out=[];
+  for(let i=0;i<N;i++){
+    const b=bodies[i];let x=0,y=0,vx=0,vy=0;
+    for(let j=0;j<N;j++)if(j!==i){x+=bodies[j].x;y+=bodies[j].y;vx+=bodies[j].vx;vy+=bodies[j].vy}
+    x/=3;y/=3;vx/=3;vy/=3;
+    const dx=b.x-x,dy=b.y-y,dvx=b.vx-vx,dvy=b.vy-vy,r=Math.hypot(dx,dy);
+    const mu=M*3*M/(4*M),e=0.5*mu*(dvx*dvx+dvy*dvy)-G*M*3*M/r,out_=dx*dvx+dy*dvy>0;
+    let near=-1,nd=Infinity;
+    for(let j=0;j<N;j++)if(j!==i){const d=Math.hypot(bodies[j].x-b.x,bodies[j].y-b.y);if(d<nd){nd=d;near=j}}
+    out.push({esc:e>0&&out_&&r>3,r,v:Math.hypot(b.vx,b.vy),near,nd});
+  }
+  return out;
+}
+function verdict(st){
+  const esc=st.filter(s=>s.esc).length;
+  if(esc>=3)return'The system has broken up';
+  if(esc===2)return'Two stars ejected: a binary remains';
+  if(esc===1)return'One star ejected: a triple remains';
+  // pairs that are each other's nearest neighbour and tightly bound
+  const pairs=[];
+  for(let i=0;i<N;i++){const j=st[i].near;if(st[j].near===i&&i<j){
+    const a=bodies[i],b=bodies[j],dv=Math.hypot(a.vx-b.vx,a.vy-b.vy),r=Math.hypot(a.x-b.x,a.y-b.y);
+    if(0.25*dv*dv-1/r<0)pairs.push([i,j]);}}
+  if(pairs.length===2){
+    const [p,q]=pairs,d=(a,b)=>Math.hypot((bodies[a[0]].x+bodies[a[1]].x-bodies[b[0]].x-bodies[b[1]].x)/2,(bodies[a[0]].y+bodies[a[1]].y-bodies[b[0]].y-bodies[b[1]].y)/2);
+    const sep=Math.max(Math.hypot(bodies[p[0]].x-bodies[p[1]].x,bodies[p[0]].y-bodies[p[1]].y),Math.hypot(bodies[q[0]].x-bodies[q[1]].x,bodies[q[0]].y-bodies[q[1]].y));
+    if(d(p,q)>2.5*sep)return'Quadruple: two binaries orbiting each other';
+  }
+  if(t<5)return'Stars falling together…';
+  return'Bound quadruple: all four held together';
+}
+
+function resize(){
+  dpr=window.devicePixelRatio||1;W=sky.clientWidth;H=sky.clientHeight;
+  cv.width=W*dpr;cv.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);
+  const r=rng(7);stars=Array.from({length:Math.round(W*H/2600)},()=>({x:r()*W,y:r()*H,a:0.15+r()*0.5,s:r()<0.08?1.4:0.8}));
+}
+const ro=new ResizeObserver(resize);ro.observe(sky);resize();
+
+function frameCamera(st){
+  const kept=bodies.filter((b,i)=>!st[i].esc);const set=kept.length?kept:bodies;
+  let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity;
+  for(const b of set){x0=Math.min(x0,b.x);x1=Math.max(x1,b.x);y0=Math.min(y0,b.y);y1=Math.max(y1,b.y)}
+  const cx=(x0+x1)/2,cy=(y0+y1)/2,span=Math.max(x1-x0,(y1-y0)*W/H,1.2);
+  const target=W*0.62/span;
+  cam.x+=(cx-cam.x)*0.05;cam.y+=(cy-cam.y)*0.05;
+  cam.s+=(target-cam.s)*(target<cam.s?0.08:0.015);
+}
+const sx=x=>W/2+(x-cam.x)*cam.s,sy=y=>H/2+(y-cam.y)*cam.s;
+
+function draw(st){
+  ctx.clearRect(0,0,W,H);
+  for(const s of stars){ctx.fillStyle=`rgba(242,238,230,${s.a})`;ctx.fillRect(s.x,s.y,s.s,s.s)}
+  if(trailsOn)for(const b of bodies){
+    const tr=b.trail;if(tr.length<2)continue;
+    for(let k=1;k<tr.length;k++){
+      ctx.strokeStyle=b.c;ctx.globalAlpha=(k/tr.length)*0.7;ctx.lineWidth=1.6;
+      ctx.beginPath();ctx.moveTo(sx(tr[k-1][0]),sy(tr[k-1][1]));ctx.lineTo(sx(tr[k][0]),sy(tr[k][1]));ctx.stroke();
+    }
+  }
+  ctx.globalAlpha=1;
+  const c=centre();
+  ctx.strokeStyle='rgba(242,238,230,.35)';ctx.lineWidth=1;
+  ctx.beginPath();ctx.moveTo(sx(c.x)-6,sy(c.y));ctx.lineTo(sx(c.x)+6,sy(c.y));ctx.moveTo(sx(c.x),sy(c.y)-6);ctx.lineTo(sx(c.x),sy(c.y)+6);ctx.stroke();
+  bodies.forEach((b,i)=>{
+    const X=sx(b.x),Y=sy(b.y);
+    const g=ctx.createRadialGradient(X,Y,0,X,Y,22);g.addColorStop(0,b.c);g.addColorStop(0.25,b.c+'88');g.addColorStop(1,b.c+'00');
+    ctx.fillStyle=g;ctx.beginPath();ctx.arc(X,Y,22,0,7);ctx.fill();
+    ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(X,Y,3.2,0,7);ctx.fill();
+    if(X<0||X>W||Y<0||Y>H){ // off-screen arrow
+      const ax=Math.min(Math.max(X,18),W-18),ay=Math.min(Math.max(Y,46),H-18),an=Math.atan2(Y-ay,X-ax);
+      ctx.save();ctx.translate(ax,ay);ctx.rotate(an);ctx.fillStyle=b.c;ctx.beginPath();ctx.moveTo(10,0);ctx.lineTo(-6,-7);ctx.lineTo(-6,7);ctx.fill();ctx.restore();
+    }
+  });
+}
+
+function table(st){
+  $('rows').innerHTML=st.map((s,i)=>`<tr><td><span class="dot" style="background:${COLORS[i]}"></span>${NAMES[i]}</td><td>${s.r.toFixed(2)}</td><td>${s.v.toFixed(2)}</td><td class="hide-s">${NAMES[s.near]} · ${s.nd.toFixed(2)}</td><td><span class="tag ${s.esc?'esc':''}">${s.esc?'Escaping':'Bound'}</span></td></tr>`).join('');
+  const e=energy();
+  $('fE').textContent=e.E.toFixed(3);
+  $('fErr').textContent=(Math.abs((e.E-E0)/E0)*100).toFixed(3)+'%';
+  $('fQ').textContent=(e.K/Math.abs(e.U)).toFixed(2);
+}
+
+let last=performance.now(),acc=0,lastUI=0;
+function loop(now){
+  const real=Math.min((now-last)/1000,0.05);last=now;
+  const speed=0.05*Math.pow(10,$('speed').value/50); // 0.05x .. 5x sim-units per second
+  if(!paused){
+    advance(real*speed*8);
+    acc+=real;
+    if(acc>0.016){acc=0;for(const b of bodies){b.trail.push([b.x,b.y]);if(b.trail.length>TRAIL)b.trail.shift()}}
+  }
+  const st=status();
+  if(follow)frameCamera(st);
+  draw(st);
+  if(now-lastUI>200){lastUI=now;table(st);$('verdict').textContent=verdict(st);$('clock').textContent='t = '+t.toFixed(1)}
+  requestAnimationFrame(loop);
+}
+
+$('reroll').onclick=()=>init(Math.floor(Math.random()*1e6));
+$('replay').onclick=()=>init(seed);
+$('mode').onchange=()=>init(Math.floor(Math.random()*1e6));
+$('pause').onclick=e=>{paused=!paused;e.target.textContent=paused?'Play':'Pause'};
+$('trails').onchange=e=>{trailsOn=e.target.checked};
+$('follow').onchange=e=>{follow=e.target.checked};
+document.addEventListener('keydown',e=>{if(e.target.tagName==='INPUT'||e.target.tagName==='SELECT')return;if(e.code==='Space'){e.preventDefault();$('pause').click()}if(e.key==='r')$('reroll').click()});
+
+// pan & zoom
+let drag=null;const ptrs=new Map();
+const manual=()=>{follow=false;$('follow').checked=false};
+cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,[e.clientX,e.clientY]);drag={x:e.clientX,y:e.clientY}});
+cv.addEventListener('pointermove',e=>{
+  if(!ptrs.has(e.pointerId))return;
+  const prev=ptrs.get(e.pointerId);ptrs.set(e.pointerId,[e.clientX,e.clientY]);
+  if(ptrs.size===2){const [a,b]=[...ptrs.values()],o=[...ptrs.entries()].find(([k])=>k!==e.pointerId)[1];
+    const d0=Math.hypot(prev[0]-o[0],prev[1]-o[1]),d1=Math.hypot(a[0]-b[0],a[1]-b[1]);if(d0>0){cam.s*=d1/d0;manual()}return}
+  const dx=e.clientX-prev[0],dy=e.clientY-prev[1];if(Math.abs(dx)+Math.abs(dy)>0){cam.x-=dx/cam.s;cam.y-=dy/cam.s;if(Math.abs(e.clientX-drag.x)+Math.abs(e.clientY-drag.y)>4)manual()}
+});
+const up=e=>ptrs.delete(e.pointerId);cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+cv.addEventListener('wheel',e=>{e.preventDefault();cam.s*=Math.exp(-e.deltaY*0.0015);manual()},{passive:false});
+
+init(Math.floor(Math.random()*1e6));
+requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
