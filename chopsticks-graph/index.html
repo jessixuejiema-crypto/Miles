@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Chopsticks graph</title>
-<meta name="claude:search" content="A graphing tool for Chopsticks, the finger-counting hand game. Each position is a blue or red circle holding a 2x2 grid of finger counts and a small arrow showing the move made; you swipe between circles to draw arrows, mark wins and losses, and save with a four-letter code. Bold yellow canvas with a game tree on it. Also called a chopsticks game tree, move map or state diagram maker.">
+<meta name="claude:search" content="A graphing tool for Chopsticks, the finger-counting hand game. Each position is a blue or red circle holding a 2x2 grid of finger counts and a small arrow showing the move made, and two different moves into one position become twin circles joined by a line; you swipe between circles to draw arrows, mark wins and losses, and save with a four-letter code. Bold yellow canvas with a game tree on it. Also called a chopsticks game tree, move map or state diagram maker.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;700;800&display=swap">
 <style>
@@ -74,6 +74,7 @@ label.set input:checked{background:var(--you)}label.set input:checked::after{lef
 .node .mv{fill:none;stroke:#ffe600;stroke-width:4;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
 .node .tag rect{fill:var(--card);stroke:var(--line);stroke-width:3}
 .node .tag text{fill:var(--ink);font-size:14px;font-weight:700}
+#bonds path{stroke:var(--line);stroke-width:9}
 #ghost{fill:none;stroke:var(--line);stroke-width:4;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:2 9}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -82,7 +83,7 @@ label.set input:checked{background:var(--you)}label.set input:checked::after{lef
 <svg id="board" aria-label="Chopsticks graph">
  <defs><pattern id="dots" width="32" height="32" patternUnits="userSpaceOnUse"><circle cx="16" cy="16" r="2.4" fill="var(--dot)"/></pattern><clipPath id="half"><rect x="-50" y="-50" width="100" height="50"/></clipPath></defs>
  <rect width="100%" height="100%" fill="url(#dots)"/>
- <g id="world"><g id="edges"></g><path id="ghost" d=""/><g id="nodes"></g></g>
+ <g id="world"><g id="bonds"></g><g id="edges"></g><path id="ghost" d=""/><g id="nodes"></g></g>
 </svg>
 <header>
  <h1>Chopsticks graph</h1>
@@ -108,7 +109,7 @@ label.set input:checked{background:var(--you)}label.set input:checked::after{lef
  <div class="picks" id="picks"></div>
  <h3>Does the game end here?</h3>
  <div class="seg"><button id="e0">No</button><button id="ewin">I win</button><button id="elose">I lose</button></div>
- <div class="row"><button id="delNode">Delete move</button></div>
+ <div class="row"><button id="twin">Add twin circle</button><button id="delNode">Delete move</button></div>
 </section>
 <section class="panel" id="pEdge" hidden aria-label="Edit arrow">
  <div class="top"><h2>Arrow</h2><button data-close>Done</button></div>
@@ -141,8 +142,9 @@ const store={get(k){try{return JSON.parse(localStorage.getItem(k))}catch{return 
    node: v = [their left, their right, my left, my right]; w = who moved ('y' me, 't' them); e = ending
    m = the move, drawn as the arrow inside the circle: {k: '' | 'add' | 'split' | 'swap', f: from hand, t: to hand};
        null means work it out from the circle before
-   edge: p = the drawn line, stored relative to the a->b direction so it follows its circles */
-let G={n:[],e:[],code:'',ex:false};
+   edge: p = the drawn line, stored relative to the a->b direction so it follows its circles
+   bond: [id, id] = twins: one position reached by different moves, held together by a plain line */
+let G={n:[],e:[],b:[],code:'',ex:false};
 let opt={wob:false,small:false,straight:false,curve:false,...store.get('chop.settings')};
 let view={x:0,y:0,k:1}, tool='draw', sel=null, undo=[], redo=[], dirty=false;
 const node=id=>G.n.find(n=>n.id===id);
@@ -162,6 +164,33 @@ function guess(a,b,w){ // which move turns numbers a into numbers b?
     if(a[o]===b[o+1])return{k:'swap',f:o,t:o+1};
     const f=b[o]<a[o]?o:o+1;return{k:'split',f,t:f^1}}
   return null}
+function twins(id){ // every circle bonded to this one, itself included
+  const out=[id];for(const i of out)for(const[a,b]of G.b){const o=a===i?b:b===i?a:null;if(o!==null&&!out.includes(o))out.push(o)}
+  return out}
+const bonded=(a,b)=>G.b.some(q=>q[0]===a&&q[1]===b||q[0]===b&&q[1]===a);
+const flipW=w=>w==='y'?'t':'y', key=(w,m)=>w+m.k+m.f+m.t;
+function sync(n){for(const i of twins(n.id))if(i!==n.id){const o=node(i);o.v=[...n.v];o.e=n.e;o.auto=n.auto}}
+function strays(n){ // arrows into n whose move is not the one n shows
+  const inc=G.e.filter(e=>e.b===n.id);if(inc.length<2||n.m&&!n.m.k)return[];
+  const all=[];
+  for(const e of inc){const a=node(e.a);for(const w of[flipW(a.w),n.w]){const m=guess(a.v,n.v,w);if(m){all.push({e,w,m,k:key(w,m)});break}}}
+  const mine=moveOf(n),k=mine&&all.some(q=>q.k===key(n.w,mine))?key(n.w,mine):all[0]?.k;
+  return all.filter(q=>q.k!==k)}
+const tangled=()=>G.n.some(n=>strays(n).length);
+function addTwin(n,w,from){
+  let best=-1e9,x=0,y=0;
+  for(let i=0;i<24;i++){const t=i*Math.PI/12,p=[n.x+108*Math.cos(t),n.y+108*Math.sin(t)];let d=150,l=70;
+    for(const o of G.n)if(o!==n)d=Math.min(d,dist(p,[o.x,o.y]));
+    for(const e of G.e)for(const q of shape(e))l=Math.min(l,dist(p,q));
+    const score=d*2+l*2-(from?dist(p,[from.x,from.y])*.3:0)-Math.abs(Math.sin(t))*8;if(score>best){best=score;[x,y]=p}}
+  const o={id:G.n.reduce((m,q)=>Math.max(m,q.id),0)+1,x,y,v:[...n.v],w,e:n.e,auto:n.auto,set:n.set,m:null};
+  G.n.push(o);G.b.push([n.id,o.id]);return o}
+function untangle(){ // give each different move its own twin circle
+  for(const n of[...G.n])for(const{e,w,m,k}of strays(n)){
+    const has=i=>G.e.some(q=>q.b===i);
+    const o=twins(n.id).filter(i=>i!==n.id).map(node).find(o=>{const s=moveOf(o);return s?key(o.w,s)===k:!o.m&&!has(o.id)})||addTwin(n,w,node(e.a));
+    if(!has(o.id))paint(o,w);
+    G.e=G.e.filter(q=>q===e||q.a!==e.a||q.b!==o.id);e.b=o.id;delete e.c}}
 function moveOf(n){
   if(n.m)return n.m.k?n.m:null;
   for(const e of G.e)if(e.b===n.id){const m=guess(node(e.a).v,n.v,n.w);if(m)return m}
@@ -180,7 +209,8 @@ function clean(g){
   const n=(Array.isArray(g?.n)?g.n:[]).slice(0,2000).map(a=>({id:num(a.id)|0,x:num(a.x),y:num(a.y),v:[0,1,2,3].map(i=>Math.min(4,Math.max(0,num(a.v?.[i])|0))),w:a.w==='t'?'t':'y',e:a.e==='win'||a.e==='lose'?a.e:'',auto:!!a.auto,set:!!a.set,m:cleanMove(a.m,a.w==='t'?0:2)}));
   const ids=new Set(n.map(a=>a.id));
   const e=(Array.isArray(g?.e)?g.e:[]).slice(0,5000).filter(a=>a.a!==a.b&&ids.has(a.a)&&ids.has(a.b)).map(a=>({a:a.a,b:a.b,p:(Array.isArray(a.p)?a.p:[]).slice(0,200).map(q=>[num(q?.[0]),num(q?.[1])])}));
-  return {n,e,code:/^[A-Z]{4}$/.test(g?.code)?g.code:'',ex:!!g?.ex};
+  const b=(Array.isArray(g?.b)?g.b:[]).slice(0,2000).filter(q=>Array.isArray(q)&&q[0]!==q[1]&&ids.has(q[0])&&ids.has(q[1])).map(q=>[q[0],q[1]]);
+  return {n,e,b,code:/^[A-Z]{4}$/.test(g?.code)?g.code:'',ex:!!g?.ex};
 }
 const snap=()=>JSON.stringify(G);
 const keep=()=>store.set('chop.draft',G);
@@ -242,6 +272,7 @@ const who=n=>n.w==='y'?'my':'their';
 function render(){
   const f=document.activeElement,fk=f?.dataset?.n?`[data-n="${f.dataset.n}"]`:null;
   $('edges').innerHTML=G.e.map((e,i)=>`<g class="edge${sel?.t==='e'&&sel.i===i?' on':''}" data-e="${i}" tabindex="0" role="button" aria-label="Arrow"><path class="hit"/><path class="l"/><path class="h"/></g>`).join('');
+  $('bonds').innerHTML=G.b.map(()=>'<path/>').join('');
   $('nodes').innerHTML=G.n.map(n=>{const c=n.w==='y'?'var(--you)':'var(--them)',v=n.v,m=moveOf(n);
     return `<g class="node${sel?.t==='n'&&sel.id===n.id?' on':''}" data-n="${n.id}" tabindex="0" role="button" aria-label="After ${who(n)} move: them ${v[0]} and ${v[1]}, me ${v[2]} and ${v[3]}${m?', '+tell(m):''}${n.e?', I '+n.e:''}"><g class="jelly"><circle class="ring" r="${R+8}"/><circle class="disc" r="${R}" fill="${c}"/><circle r="${R-2}" clip-path="url(#half)" fill="#000" opacity=".22"/><path d="M0-36V36M-40 0H40" stroke="#fff" stroke-opacity=".3" stroke-width="2"/><text x="-20" y="-14.5">${v[0]}</text><text x="20" y="-14.5">${v[1]}</text><text x="-20" y="29.5">${v[2]}</text><text x="20" y="29.5">${v[3]}</text>${inner(m)}</g>${n.e?`<g class="tag"><rect x="-34" y="${R-6}" width="68" height="26" rx="13"/><text y="${R+12}">I ${n.e}</text></g>`:''}</g>`}).join('');
   if(fk)document.querySelector(fk)?.focus({preventScroll:true});
@@ -255,6 +286,7 @@ function place(){
   $('world').setAttribute('transform',`translate(${view.x} ${view.y}) scale(${view.k})`);
   $('dots').setAttribute('patternTransform',`translate(${view.x} ${view.y}) scale(${view.k})`);
   const es=$('edges').children,ns=$('nodes').children;
+  G.b.forEach(([a,b],i)=>{const p=node(a),q=node(b);$('bonds').children[i].setAttribute('d',line([[p.x,p.y],[q.x,q.y]]))});
   G.e.forEach((e,i)=>{const s=arrow(e),c=es[i].children;c[0].setAttribute('d',s.hit);c[1].setAttribute('d',s.l);c[2].setAttribute('d',s.h)});
   G.n.forEach((n,i)=>{ns[i].setAttribute('transform',`translate(${n.x.toFixed(1)} ${n.y.toFixed(1)})`);
     const v=vel.get(n.id),s=v&&opt.wob&&!calm?Math.min(.22,Math.hypot(v[0],v[1])*.03):0;
@@ -278,7 +310,8 @@ function tick(){
   raf=0;if(!opt.wob)return;
   const F=new Map(G.n.map(n=>[n.id,[0,0]])),push=(id,x,y)=>{const f=F.get(id);f[0]+=x;f[1]+=y};
   for(const e of G.e){const a=node(e.a),b=node(e.b),dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy)||1,f=(d-150)*(d>150?.012:.04)/d;push(e.a,dx*f,dy*f);push(e.b,-dx*f,-dy*f)}
-  G.n.forEach((a,i)=>{for(let j=i+1;j<G.n.length;j++){const b=G.n[j];let dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy);if(d<1){dx=1;dy=j%2-.5;d=1}if(d<132){const f=(132-d)*.05/d;push(a.id,-dx*f,-dy*f);push(b.id,dx*f,dy*f)}}
+  for(const[i,j]of G.b){const a=node(i),b=node(j),dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy)||1,f=(d-108)*.14/d;push(i,dx*f,dy*f);push(j,-dx*f,-dy*f)}
+  G.n.forEach((a,i)=>{for(let j=i+1;j<G.n.length;j++){const b=G.n[j];let dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy);if(d<1){dx=1;dy=j%2-.5;d=1}if(d<132&&!bonded(a.id,b.id)){const f=(132-d)*.05/d;push(a.id,-dx*f,-dy*f);push(b.id,dx*f,dy*f)}}
     for(const e of G.e){if(e.a===a.id||e.b===a.id||!e.pts)continue;let m=R+24,q=null;for(const p of e.pts){const d=Math.hypot(a.x-p[0],a.y-p[1]);if(d<m){m=d;q=p}}
       if(q){const d=m||1,f=(R+24-m)*.06/d,x=(a.x-q[0]||.5)*f,y=(a.y-q[1])*f;push(a.id,x,y);push(e.a,-x/2,-y/2);push(e.b,-x/2,-y/2)}}});
   let top=0;
@@ -315,7 +348,8 @@ svg.addEventListener('pointermove',ev=>{
   if(!act||act.pid!==ev.pointerId)return;
   if(act.kind==='tap'&&dist(p,act.start)>8){clearTimeout(act.timer);if(act.id===undefined)act.kind='pan';else if(tool==='move')grab();else act.kind='draw'}
   if(act.kind==='pan'){view.x+=p[0]-act.last[0];view.y+=p[1]-act.last[1];place()}
-  if(act.kind==='move'){const n=node(act.id),x=(p[0]-act.last[0])/view.k,y=(p[1]-act.last[1])/view.k;n.x+=x;n.y+=y;const v=vel.get(n.id)||[0,0];vel.set(n.id,[v[0]*.6+x*.4,v[1]*.6+y*.4]);if(opt.wob)wake();else place()}
+  if(act.kind==='move'){const n=node(act.id),x=(p[0]-act.last[0])/view.k,y=(p[1]-act.last[1])/view.k;
+    for(const i of opt.wob?[n.id]:twins(n.id)){const o=node(i);o.x+=x;o.y+=y}const v=vel.get(n.id)||[0,0];vel.set(n.id,[v[0]*.6+x*.4,v[1]*.6+y*.4]);if(opt.wob)wake();else place()}
   if(act.kind==='draw'){for(const q of ev.getCoalescedEvents?.()||[]){act.pts.push(world(q.clientX,q.clientY))}act.pts.push(world(...p));$('ghost').setAttribute('d',line(act.pts));hot(near(world(...p),act.id)?.id)}
   act.last=p;
 });
@@ -341,6 +375,7 @@ function thin(p,tol){ // drop points that barely change the line
 // a move belongs to the player who made it, so it turns round with the color
 function paint(n,w){if(n.w!==w){n.w=w;if(n.m?.k){n.m.f^=2;n.m.t=n.m.k==='add'?n.m.t^2:n.m.f^1}}}
 function connect(a,b,pts){
+  if(twins(a).includes(b))return;
   const A=node(a),B=node(b),dx=B.x-A.x,dy=B.y-A.y,D=dx*dx+dy*dy||1;
   // keep only what was drawn between the two circles
   let i=0,j=pts.length;while(i<j&&dist(pts[i],[A.x,A.y])<R)i++;while(j>i&&dist(pts[j-1],[B.x,B.y])<R)j--;
@@ -348,21 +383,22 @@ function connect(a,b,pts){
   change(()=>{
     // players take turns, so a circle's first incoming arrow gives it the other colour
     if(!B.set&&!G.e.some(e=>e.b===b))paint(B,A.w==='y'?'t':'y');
-    G.e=G.e.filter(e=>e.a!==a||e.b!==b);G.e.push({a,b,p})})}
+    G.e=G.e.filter(e=>e.a!==a||e.b!==b);G.e.push({a,b,p});untangle()})}
 
 /* ---------- panels ---------- */
 const panels=['pNode','pEdge','pSet','pSave'];
 let home=null,moved=null; // the view to go back to once the editor closes
 const still=()=>moved&&['x','y','k'].every(i=>view[i]===moved[i]);
 function show(id){if(id!=='pNode'&&home){if(still())view=home;home=moved=null}panels.forEach(p=>$(p).hidden=p!==id)}
-function close(){const id=sel?.t==='n'?sel.id:null,had=panels.some(p=>!$(p).hidden&&$(p).contains(document.activeElement));sel=null;show();render();if(had&&id!==null)document.querySelector(`[data-n="${id}"]`)?.focus({preventScroll:true})}
+const leaveEditor=()=>{if(sel?.t==='n'&&tangled())change(untangle)};
+function close(){leaveEditor();const id=sel?.t==='n'?sel.id:null,had=panels.some(p=>!$(p).hidden&&$(p).contains(document.activeElement));sel=null;show();render();if(had&&id!==null)document.querySelector(`[data-n="${id}"]`)?.focus({preventScroll:true})}
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=close);
 addEventListener('keydown',e=>{
   const typing=e.target.tagName==='INPUT'&&e.target.type!=='checkbox';
   if(e.key==='Escape')close();
   else if(!typing&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();e.shiftKey?travel(redo,undo):travel(undo,redo)}
   else if(!typing&&(e.key==='Delete'||e.key==='Backspace')&&sel){e.preventDefault();$(sel.t==='n'?'delNode':'delEdge').click()}});
-function openNode(id){sel={t:'n',id};if(!home||!still())home={...view};show('pNode');render();
+function openNode(id){if(sel?.id!==id)leaveEditor();sel={t:'n',id};if(!home||!still())home={...view};show('pNode');render();
   // slide the circle clear of the panel
   const n=node(id),r=$('pNode').getBoundingClientRect(),side=r.left>60,x=view.x+n.x*view.k,y=view.y+n.y*view.k,m=66*Math.max(1,view.k);
   const maxX=side?r.left-m:innerWidth-m,maxY=side?innerHeight-90:r.top-m;
@@ -381,7 +417,7 @@ function editor(){const n=node(sel.id);if(!n)return;
   $('picks').hidden=!list.length;
   $('picks').innerHTML=list.map(([a,b],i)=>`<button id="pk${i}" data-f="${a}" data-t="${b}" aria-pressed="${m.f===a&&m.t===b}">${cap(HAND[a])} to ${HAND[b]}</button>`).join('');
   if(/^pk\d$/.test(f))$(f)?.focus()}
-const edit=f=>change(()=>f(node(sel.id)));
+const edit=f=>change(()=>{const n=node(sel.id);f(n);sync(n)});
 for(let i=0;i<4;i++)for(const[k,d]of[['m',4],['p',1]])$(k+i).onclick=()=>edit(n=>{
   n.v[i]=(n.v[i]+d)%5; // five fingers means the hand is out, so 4 goes round to 0
   const e=n.v[0]+n.v[1]===0?'win':n.v[2]+n.v[3]===0?'lose':'';
@@ -390,9 +426,12 @@ $('wy').onclick=()=>edit(n=>{paint(n,'y');n.set=true});$('wt').onclick=()=>edit(
 for(const e of['','win','lose'])$('e'+(e||0)).onclick=()=>edit(n=>{n.e=e;n.auto=false});
 for(const k of KINDS)$('k'+(k||0)).onclick=()=>edit(n=>{const o=n.w==='t'?0:2;n.m=cleanMove({k,f:0,t:0},o)});
 $('picks').onclick=e=>{const b=e.target.closest('button');if(b)edit(n=>{n.m={k:moveOf(n).k,f:+b.dataset.f,t:+b.dataset.t}})};
-$('delNode').onclick=()=>{const id=sel.id;sel=null;show();change(()=>{G.n=G.n.filter(n=>n.id!==id);G.e=G.e.filter(e=>e.a!==id&&e.b!==id)})};
+$('delNode').onclick=()=>{const id=sel.id;sel=null;show();change(()=>{const by=G.b.filter(q=>q.includes(id)).map(q=>q[0]===id?q[1]:q[0]);
+  G.b=G.b.filter(q=>!q.includes(id));for(const o of by.slice(1))G.b.push([by[0],o]);
+  G.n=G.n.filter(n=>n.id!==id);G.e=G.e.filter(e=>e.a!==id&&e.b!==id)})};
+$('twin').onclick=()=>{let o;const n=node(sel.id);change(()=>{o=addTwin(n,n.w)});openNode(o.id)};
 $('delEdge').onclick=()=>{const i=sel.i;sel=null;show();change(()=>G.e.splice(i,1))};
-$('flip').onclick=()=>{const i=sel.i;sel=null;show();change(()=>{const e=G.e[i];G.e=G.e.filter(q=>q===e||q.a!==e.b||q.b!==e.a);[e.a,e.b]=[e.b,e.a];e.p=e.p.map(([t,s])=>[1-t,-s]).reverse();delete e.c})};
+$('flip').onclick=()=>{const i=sel.i;sel=null;show();change(()=>{const e=G.e[i];G.e=G.e.filter(q=>q===e||q.a!==e.b||q.b!==e.a);[e.a,e.b]=[e.b,e.a];e.p=e.p.map(([t,s])=>[1-t,-s]).reverse();delete e.c;untangle()})};
 $('add').onclick=()=>{
   const c=world(innerWidth/2,innerHeight*.42);let x=c[0],y=c[1];
   for(let k=0;k<400&&G.n.some(n=>dist([n.x,n.y],[x,y])<112);k++){const r=12*Math.sqrt(k),t=k*2.4;x=c[0]+r*Math.cos(t);y=c[1]+r*Math.sin(t)}
@@ -401,9 +440,9 @@ $('add').onclick=()=>{
 $('undo').onclick=()=>travel(undo,redo);$('redo').onclick=()=>travel(redo,undo);
 $('tDraw').onclick=()=>{tool='draw';render()};$('tMove').onclick=()=>{tool='move';render()};
 $('fit').onclick=fit;
-const blank=()=>{sel=null;show();change(()=>{G.n=[];G.e=[];G.code=''});fit()};
+const blank=()=>{sel=null;show();change(()=>{G.n=[];G.e=[];G.b=[];G.code=''});fit()};
 $('own').onclick=blank;$('clear').onclick=blank;
-$('setBtn').onclick=()=>{sel=null;show('pSet');render()};
+$('setBtn').onclick=()=>{leaveEditor();sel=null;show('pSet');render()};
 const sw={sWob:'wob',sSmall:'small',sStraight:'straight',sCurve:'curve'};
 const syncSet=()=>{for(const i in sw)$(i).checked=!!opt[sw[i]]};
 for(const i in sw)$(i).onchange=()=>{const k=sw[i];opt[k]=$(i).checked;
@@ -417,7 +456,7 @@ const say=t=>$('msg').textContent=t;
 const limit=(p,ms=10000)=>{let t;return Promise.race([p,new Promise((_,no)=>t=setTimeout(()=>no(Error('slow')),ms))]).finally(()=>clearTimeout(t))};
 const cloud=async()=>window.claude?.use?await limit(window.claude.use('db')).catch(()=>null):null;
 const newCode=()=>{const L='BCDFGHJKLMNPQRSTVWXZ';return[...crypto.getRandomValues(new Uint32Array(4))].map(n=>L[n%20]).join('')};
-$('saveBtn').onclick=()=>{sel=null;show('pSave');render();if(!$('codeSave').value)$('codeSave').value=G.code||newCode();say(G.code?(dirty?'You have changes since you last saved.':`Saved as ${G.code}.`):'')};
+$('saveBtn').onclick=()=>{leaveEditor();sel=null;show('pSave');render();if(!$('codeSave').value)$('codeSave').value=G.code||newCode();say(G.code?(dirty?'You have changes since you last saved.':`Saved as ${G.code}.`):'')};
 for(const i of['codeSave','codeOpen']){$(i).oninput=()=>{const v=$(i).value.toUpperCase().replace(/[^A-Z]/g,'');if(v!==$(i).value)$(i).value=v;over='';$('doSave').textContent='Save'};
   $(i).onkeydown=e=>{if(e.key==='Enter')$(i==='codeSave'?'doSave':'doOpen').click()}}
 async function job(f){if(busy)return;busy=true;$('doSave').disabled=$('doOpen').disabled=true;try{await f()}finally{busy=false;$('doSave').disabled=$('doOpen').disabled=false}}
@@ -429,7 +468,7 @@ $('doSave').onclick=()=>job(async()=>{
   let taken=!!store.get('chop.save.'+code);
   if(db)try{const s=await limit(db.doc('graphs/'+code).get());taken||=s.exists;checked=s.exists||!s.metadata?.fromCache}catch{}
   if(taken&&!mine){over=code;$('doSave').textContent='Replace';return say(`${code} is already used. Press Replace to save over it, or type another code.`)}
-  const body=JSON.stringify({n:G.n,e:G.e.map(({a,b,p})=>({a,b,p}))}),was=snap();
+  const body=JSON.stringify({n:G.n,b:G.b,e:G.e.map(({a,b,p})=>({a,b,p}))}),was=snap();
   const here=store.set('chop.save.'+code,body);
   if(db&&(checked||mine))try{await limit(db.doc('graphs/'+code).set({graph:body}));up=true}catch{}
   if(!here&&!up)return say('Could not save. Check your connection and try again.');
@@ -444,11 +483,11 @@ $('doOpen').onclick=()=>job(async()=>{
   body||=store.get('chop.save.'+code);
   if(!body)return say(sure?`No graph is saved as ${code}.`:'Could not reach your saved graphs. Try again in a moment.');
   let g;try{g=clean(JSON.parse(body))}catch{return say('That graph could not be read.')}
-  change(()=>{G=g});G.code=code;dirty=false;keep();$('codeSave').value=code;$('codeOpen').value='';close();fit()});
+  change(()=>{G=g;untangle()});G.code=code;dirty=false;keep();$('codeSave').value=code;$('codeOpen').value='';close();fit()});
 
 /* ---------- start ---------- */
 function start(d){
-  const g=d?.G||store.get('chop.draft');G=g?clean(g):example();
+  const g=d?.G||store.get('chop.draft');G=g?clean(g):example();if(tangled())untangle();
   if(d?.dirty!==undefined)dirty=d.dirty;else dirty=!!g;
   syncSet();render();fit();wake()}
 const h=window.claude?.hot;
