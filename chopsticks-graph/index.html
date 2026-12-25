@@ -27,7 +27,7 @@ header{top:0}footer{bottom:0;justify-content:center}
 h1{font-size:20px;line-height:1.05;font-weight:800;margin:0;flex:1;pointer-events:none}
 header button{padding:0 11px}
 .seg{display:flex;background:var(--card);border-radius:14px}
-.seg button{flex:1;background:none}
+.seg button{flex:1 1 auto;background:none}
 .seg [aria-pressed=true]{background:var(--btn);color:var(--onbtn);font-weight:700}
 #note{position:absolute;top:68px;left:16px;right:16px;display:flex;gap:4px 12px;align-items:center;justify-content:center;flex-wrap:wrap;pointer-events:none;text-align:center;font-size:15px}
 #note button{pointer-events:auto;text-decoration:underline;background:none;font-weight:700;padding:0 4px}
@@ -103,9 +103,9 @@ label.set input:checked{background:#1d5bf0}label.set input:checked::after{left:2
 <section class="panel" id="pNode" hidden aria-label="Edit move">
  <div class="top"><h2>Edit move</h2><button data-close>Done</button></div>
  <div class="hands" id="hands"></div>
- <h3>Who made this move?</h3>
+ <h3 id="whoHead">Who made this move?</h3>
  <div class="seg"><button id="wy" class="y">Me (blue)</button><button id="wt" class="t">Them (red)</button></div>
- <h3>What was the move?</h3><p id="where">Its yellow arrow shows on the circle before this one.</p>
+ <h3 id="moveHead">What was the move?</h3>
  <div class="seg"><button id="k0">None</button><button id="kadd">Add</button><button id="ksplit">Split</button><button id="kswap">Exchange</button></div>
  <div class="picks" id="picks"></div>
  <h3>Does the game end here?</h3>
@@ -148,6 +148,7 @@ const store={get(k){try{return JSON.parse(localStorage.getItem(k))}catch{return 
    node: v = [their left, their right, my left, my right]; w = who moved ('y' me, 't' them); e = ending
    m = the move, drawn as the arrow inside the circle: {k: '' | 'add' | 'split' | 'swap', f: from hand, t: to hand};
        null means work it out from the circle before
+   nx = the same, for the move made from this circle, picked while Show next move is on
    edge: p = the drawn line, stored relative to the a->b direction so it follows its circles
    bond: [id, id] = twins: one position reached by different moves, held together by a plain line */
 let G={n:[],e:[],b:[],code:'',ex:false};
@@ -176,14 +177,14 @@ function twins(id){ // every circle bonded to this one, itself included
   const out=[id];for(const i of out)for(const[a,b]of G.b){const o=a===i?b:b===i?a:null;if(o!==null&&!out.includes(o))out.push(o)}
   return out}
 const bonded=(a,b)=>G.b.some(q=>q[0]===a&&q[1]===b||q[0]===b&&q[1]===a);
-const flipW=w=>w==='y'?'t':'y', key=(w,m)=>w+m.k+m.f+m.t;
+const flipW=w=>w==='y'?'t':'y', key=m=>m.k+m.f+m.t;
 function sync(n){for(const i of twins(n.id))if(i!==n.id){const o=node(i);o.v=[...n.v];o.e=n.e;o.auto=n.auto}}
 function strays(n){ // arrows into n whose move is not the one n shows
   if(opt.next)return[]; // each move shows on the circle it starts from, so merging is fine
   const inc=G.e.filter(e=>e.b===n.id);if(inc.length<2||n.m&&!n.m.k)return[];
   const all=[];
-  for(const e of inc){const a=node(e.a);for(const w of[flipW(a.w),n.w]){const m=guess(a.v,n.v,w);if(m){all.push({e,w,m,k:key(w,m)});break}}}
-  const mine=moveOf(n),k=mine&&all.some(q=>q.k===key(n.w,mine))?key(n.w,mine):all[0]?.k;
+  for(const e of inc){const a=node(e.a);w=flipW(a.w),m=either(a.v,n.v,w);if(m)all.push({e,w,m,k:key(m)})}
+  const mine=moveOf(n),k=mine&&all.some(q=>q.k===key(mine))?key(mine):all[0]?.k;
   return all.filter(q=>q.k!==k)}
 const tangled=()=>G.n.some(n=>strays(n).length);
 function addTwin(n,w,from){
@@ -197,19 +198,31 @@ function addTwin(n,w,from){
 function untangle(){ // give each different move its own twin circle
   for(const n of[...G.n])for(const{e,w,m,k}of strays(n)){
     const has=i=>G.e.some(q=>q.b===i);
-    const o=twins(n.id).filter(i=>i!==n.id).map(node).find(o=>{const s=moveOf(o);return s?key(o.w,s)===k:!o.m&&!has(o.id)})||addTwin(n,w,node(e.a));
+    const o=twins(n.id).filter(i=>i!==n.id).map(node).find(o=>{const s=moveOf(o);return s?key(s)===k:!o.m&&!has(o.id)})||addTwin(n,w,node(e.a));
     if(!has(o.id))paint(o,w);
     G.e=G.e.filter(q=>q===e||q.a!==e.a||q.b!==o.id);e.b=o.id;delete e.c}}
 function moveOf(n){
   if(n.m)return n.m.k?n.m:null;
-  for(const e of G.e)if(e.b===n.id){const m=guess(node(e.a).v,n.v,n.w);if(m)return m}
+  for(const e of G.e)if(e.b===n.id){const m=either(node(e.a).v,n.v,n.w);if(m)return m}
   return null}
 function nextOf(n){ // every different move that leaves this circle
-  const out=new Map();
-  for(const e of G.e)if(e.a===n.id){const b=node(e.b),g=guess(n.v,b.v,b.w),many=G.e.filter(q=>q.b===e.b).length>1;
-    const m=many?g||b.m:b.m||g;if(m?.k)out.set(key(b.w,m),m)}
+  const out=new Map(),kids=G.e.filter(e=>e.a===n.id);
+  if(n.nx){if(!n.nx.k)return[];out.set(key(n.nx),n.nx);if(kids.length<2)return[n.nx]}
+  for(const e of kids){const b=node(e.b),m=fits(n.v,b.v,b.m)?b.m:either(n.v,b.v,b.w)||(n.nx?null:b.m);if(m?.k)out.set(key(m),m)}
   return[...out.values()]}
 const shown=n=>opt.next?nextOf(n):[moveOf(n)].filter(Boolean);
+// The numbers alone say who moved, so this works whichever way the circles are colored.
+const either=(a,b,w)=>guess(a,b,w)||guess(a,b,flipW(w));
+function fits(a,b,m){ // could move m really turn numbers a into numbers b?
+  if(!m?.k)return false;const c=[...a];
+  if(m.k==='add'){const t=a[m.f]+a[m.t];return a[m.f]>0&&a[m.t]>0&&b.every((x,i)=>i===m.t?x===t||t>4&&(x===0||x===t-5):x===a[i])}
+  if(m.k==='swap'){[c[m.f],c[m.t]]=[a[m.t],a[m.f]];return c+''===b+''}
+  const d=a[m.f]-b[m.f];c[m.f]-=d;c[m.t]+=d;return d>0&&c+''===b+''}
+function nextHand(n){ // first hand (0 or 2) of whoever moves from this circle
+  let vote=0;
+  for(const e of G.e){const a=node(e.a),m=either(a.v,node(e.b).v,flipW(a.w));if(!m)continue;
+    if(e.a===n.id)return m.f&2;vote+=(m.f<2?'t':'y')===a.w?1:-1}
+  return (vote>=0?n.w:flipW(n.w))==='t'?0:2} // no numbers to go by: color it like the rest of the graph
 const HAND=['their left','their right','my left','my right'];
 const hand=i=>HAND[H(i)];
 const tell=m=>!m?'':m.k==='add'?`${hand(m.f)} added to ${hand(m.t)}`:m.k==='split'?`split from ${hand(m.f)} to ${hand(m.t)}`:`exchanged ${hand(m.f)} and ${hand(m.t)}`;
@@ -226,7 +239,7 @@ function inner(m,_,all){ // the little arrow between the two numbers
 
 // Anything loaded from storage goes through here, so bad data can't break the page.
 function clean(g){
-  const n=(Array.isArray(g?.n)?g.n:[]).slice(0,2000).map(a=>({id:num(a.id)|0,x:num(a.x),y:num(a.y),v:[0,1,2,3].map(i=>Math.min(4,Math.max(0,num(a.v?.[i])|0))),w:a.w==='t'?'t':'y',e:a.e==='win'||a.e==='lose'?a.e:'',auto:!!a.auto,set:!!a.set,m:cleanMove(a.m,a.w==='t'?0:2)}));
+  const n=(Array.isArray(g?.n)?g.n:[]).slice(0,2000).map(a=>({id:num(a.id)|0,x:num(a.x),y:num(a.y),v:[0,1,2,3].map(i=>Math.min(4,Math.max(0,num(a.v?.[i])|0))),w:a.w==='t'?'t':'y',e:a.e==='win'||a.e==='lose'?a.e:'',auto:!!a.auto,set:!!a.set,m:cleanMove(a.m,num(a.m?.f)&2),nx:cleanMove(a.nx,num(a.nx?.f)&2)}));
   const ids=new Set(n.map(a=>a.id));
   const e=(Array.isArray(g?.e)?g.e:[]).slice(0,5000).filter(a=>a.a!==a.b&&ids.has(a.a)&&ids.has(a.b)).map(a=>({a:a.a,b:a.b,p:(Array.isArray(a.p)?a.p:[]).slice(0,200).map(q=>[num(q?.[0]),num(q?.[1])])}));
   const b=(Array.isArray(g?.b)?g.b:[]).slice(0,2000).filter(q=>Array.isArray(q)&&q[0]!==q[1]&&ids.has(q[0])&&ids.has(q[1])).map(q=>[q[0],q[1]]);
@@ -394,7 +407,7 @@ function thin(p,tol){ // drop points that barely change the line
   for(let i=1;i<p.length-1;i++){const d=dist(a,b)<1?dist(p[i],a):Math.abs((b[0]-a[0])*(a[1]-p[i][1])-(a[0]-p[i][0])*(b[1]-a[1]))/L;if(d>m){m=d;k=i}}
   return m<tol?[a,b]:[...thin(p.slice(0,k+1),tol).slice(0,-1),...thin(p.slice(k),tol)]}
 // a move belongs to the player who made it, so it turns round with the color
-function paint(n,w){if(n.w!==w){n.w=w;if(n.m?.k){n.m.f^=2;n.m.t=n.m.k==='add'?n.m.t^2:n.m.f^1}}}
+function paint(n,w){if(n.w!==w){const mine=m=>m?.k&&(m.f<2?'t':'y')===n.w;for(const m of[n.m,n.nx].filter(mine)){m.f^=2;m.t^=2}n.w=w}}
 function connect(a,b,pts){
   if(twins(a).includes(b))return;
   const A=node(a),B=node(b),dx=B.x-A.x,dy=B.y-A.y,D=dx*dx+dy*dy||1;
@@ -426,16 +439,19 @@ function openNode(id){if(sel?.id!==id)leaveEditor();sel={t:'n',id};if(!home||!st
   view.x+=Math.min(0,maxX-x)+Math.max(0,m-x);view.y+=Math.min(0,maxY-y)+Math.max(0,Math.min(64+m,maxY)-y);moved={...view};place()}
 function openEdge(i){sel={t:'e',i};show('pEdge');render()}
 $('hands').innerHTML=['Their left','Their right','My left','My right'].map((t,i)=>`<div class="hand${i<2?' up':''}">${t}<div><button id="m${i}" aria-label="${t}: one less">−</button><b id="v${i}"></b><button id="p${i}" aria-label="${t}: one more">+</button></div></div>`).join('');
+// the move the panel edits: the one this circle shows
+const current=n=>opt.next?nextOf(n)[0]:moveOf(n), slot=()=>opt.next?'nx':'m';
 const KINDS=['','add','split','swap'];
 function editor(){const n=node(sel.id);if(!n)return;
   $('hands').style.setProperty('--c',n.w==='y'?'var(--you)':'var(--them)');
   for(let i=0;i<4;i++)$('v'+i).textContent=n.v[H(i)];
   $('wy').setAttribute('aria-pressed',W(n.w)==='y');$('wt').setAttribute('aria-pressed',W(n.w)==='t');
   for(const e of['','win','lose'])$('e'+(e||0)).setAttribute('aria-pressed',E(n.e)===e);
-  const m=moveOf(n),k=m?m.k:'';for(const q of KINDS)$('k'+(q||0)).setAttribute('aria-pressed',q===k);
-  const o=n.w==='t'?0:2,list=k==='add'?[[o,o^2],[o,o^2|1],[o|1,o^2],[o|1,o^2|1]]:k==='split'?[[o,o|1],[o|1,o]]:[];
+  const m=current(n),k=m?m.k:'';for(const q of KINDS)$('k'+(q||0)).setAttribute('aria-pressed',q===k);
+  const o=m?m.f&2:0,list=k==='add'?[[o,o^2],[o,o^2|1],[o|1,o^2],[o|1,o^2|1]]:k==='split'?[[o,o|1],[o|1,o]]:[];
   const cap=t=>t[0].toUpperCase()+t.slice(1),f=document.activeElement?.id;
-  $('where').hidden=!opt.next;$('picks').hidden=!list.length;
+  $('whoHead').textContent=opt.next?'Circle color':'Who made this move?';$('moveHead').textContent=opt.next?'What is the next move?':'What was the move?';
+  $('picks').hidden=!list.length;
   $('picks').innerHTML=list.map(([a,b],i)=>`<button id="pk${i}" data-f="${a}" data-t="${b}" aria-pressed="${m.f===a&&m.t===b}">${cap(hand(a))} to ${hand(b)}</button>`).join('');
   if(/^pk\d$/.test(f))$(f)?.focus()}
 const edit=f=>change(()=>{const n=node(sel.id);f(n);sync(n)});
@@ -445,8 +461,8 @@ for(let i=0;i<4;i++)for(const[k,d]of[['m',4],['p',1]])$(k+i).onclick=()=>edit(n=
   if(e){n.e=e;n.auto=true}else if(n.auto){n.e='';n.auto=false}});
 $('wy').onclick=()=>edit(n=>{paint(n,W('y'));n.set=true});$('wt').onclick=()=>edit(n=>{paint(n,W('t'));n.set=true});
 for(const e of['','win','lose'])$('e'+(e||0)).onclick=()=>edit(n=>{n.e=E(e);n.auto=false});
-for(const k of KINDS)$('k'+(k||0)).onclick=()=>edit(n=>{const o=n.w==='t'?0:2;n.m=cleanMove({k,f:0,t:0},o)});
-$('picks').onclick=e=>{const b=e.target.closest('button');if(b)edit(n=>{n.m={k:moveOf(n).k,f:+b.dataset.f,t:+b.dataset.t}})};
+for(const k of KINDS)$('k'+(k||0)).onclick=()=>edit(n=>{const o=current(n)?current(n).f&2:opt.next?nextHand(n):n.w==='t'?0:2;n[slot()]=cleanMove({k,f:0,t:0},o)});
+$('picks').onclick=e=>{const b=e.target.closest('button');if(b)edit(n=>{n[slot()]={k:current(n).k,f:+b.dataset.f,t:+b.dataset.t}})};
 $('delNode').onclick=()=>{const id=sel.id;sel=null;show();change(()=>{const by=G.b.filter(q=>q.includes(id)).map(q=>q[0]===id?q[1]:q[0]);
   G.b=G.b.filter(q=>!q.includes(id));for(const o of by.slice(1))G.b.push([by[0],o]);
   G.n=G.n.filter(n=>n.id!==id);G.e=G.e.filter(e=>e.a!==id&&e.b!==id)})};
