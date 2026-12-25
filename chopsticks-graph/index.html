@@ -123,6 +123,7 @@ label.set input:checked{background:#1d5bf0}label.set input:checked::after{left:2
  <label class="set"><span>Straight arrows<small>Any arrow you draw becomes a straight line.</small></span><input type="checkbox" role="switch" id="sStraight"></label>
  <label class="set"><span>Curve arrows<small>Smooths your line, but always keeps a bend.</small></span><input type="checkbox" role="switch" id="sCurve"></label>
  <label class="set"><span>Reverse arrows<small>Arrows between circles point back to the move before.</small></span><input type="checkbox" role="switch" id="sBack"></label>
+ <label class="set"><span>Reverse arrows inside circles<small>The yellow arrows point back to the hand that made the move.</small></span><input type="checkbox" role="switch" id="sYel"></label>
  <label class="set"><span>Show next move<small>The yellow arrow shows the move about to be made, not the one just made.</small></span><input type="checkbox" role="switch" id="sNext"></label>
  <label class="set"><span>Reverse colors<small>Blue circles turn red and red circles turn blue.</small></span><input type="checkbox" role="switch" id="sRev"></label>
  <label class="set"><span>Reverse names<small>Circles keep their colors, but you and your opponent trade places.</small></span><input type="checkbox" role="switch" id="sNam"></label>
@@ -150,7 +151,7 @@ const store={get(k){try{return JSON.parse(localStorage.getItem(k))}catch{return 
    edge: p = the drawn line, stored relative to the a->b direction so it follows its circles
    bond: [id, id] = twins: one position reached by different moves, held together by a plain line */
 let G={n:[],e:[],b:[],code:'',ex:false};
-let opt={wob:false,small:false,straight:false,curve:false,next:false,rev:false,nam:false,back:false,...store.get('chop.settings')};
+let opt={wob:false,small:false,straight:false,curve:false,next:false,rev:false,nam:false,back:false,yel:false,...store.get('chop.settings')};
 // "Reverse names" changes only what is shown. These swap between stored and shown values, both ways.
 const H=i=>opt.nam?i^2:i, W=w=>opt.nam?(w==='y'?'t':'y'):w, E=e=>opt.nam&&e?(e==='win'?'lose':'win'):e;
 let view={x:0,y:0,k:1}, tool='draw', sel=null, undo=[], redo=[], dirty=false;
@@ -214,7 +215,7 @@ const hand=i=>HAND[H(i)];
 const tell=m=>!m?'':m.k==='add'?`${hand(m.f)} added to ${hand(m.t)}`:m.k==='split'?`split from ${hand(m.f)} to ${hand(m.t)}`:`exchanged ${hand(m.f)} and ${hand(m.t)}`;
 function inner(m){ // the little arrow between the two numbers
   if(!m)return'';
-  const at=i=>[i&1?20:-20,i<2?-22:22],a=at(H(m.f)),b=at(H(m.t)),d=dist(a,b),ux=(b[0]-a[0])/d,uy=(b[1]-a[1])/d,g=ux&&uy?14:10,h=m.k==='swap'?5:7;
+  const at=i=>[i&1?20:-20,i<2?-22:22],[a,b]=(opt.yel?[m.t,m.f]:[m.f,m.t]).map(i=>at(H(i))),d=dist(a,b),ux=(b[0]-a[0])/d,uy=(b[1]-a[1])/d,g=ux&&uy?14:10,h=m.k==='swap'?5:7;
   const head=(x,y,s)=>`M${x-s*ux*h-uy*5.5} ${y-s*uy*h+ux*5.5}L${x} ${y}L${x-s*ux*h+uy*5.5} ${y-s*uy*h-ux*5.5}`;
   const x0=a[0]+ux*g,y0=a[1]+uy*g,x1=b[0]-ux*g,y1=b[1]-uy*g;
   return `<path class="mv" d="M${x0} ${y0}L${x1} ${y1}${head(x1,y1,1)}${m.k==='swap'?head(x0,y0,-1):''}"/>`}
@@ -459,7 +460,7 @@ $('fit').onclick=fit;
 const blank=()=>{sel=null;show();change(()=>{G.n=[];G.e=[];G.b=[];G.code=''});fit()};
 $('own').onclick=blank;$('clear').onclick=blank;
 $('setBtn').onclick=()=>{leaveEditor();sel=null;show('pSet');render()};
-const sw={sWob:'wob',sSmall:'small',sStraight:'straight',sCurve:'curve',sNext:'next',sRev:'rev',sNam:'nam',sBack:'back'};
+const sw={sWob:'wob',sSmall:'small',sStraight:'straight',sCurve:'curve',sNext:'next',sRev:'rev',sNam:'nam',sBack:'back',sYel:'yel'};
 const syncSet=()=>{for(const i in sw)$(i).checked=!!opt[sw[i]];
   document.documentElement.classList.toggle('rev',!!opt.rev);
   for(const[i,w,t]of[['wy',W('y'),'Me'],['wt',W('t'),'Them']]){$(i).className=w;$(i).textContent=`${t} (${(w==='y')!==!!opt.rev?'blue':'red'})`}};
