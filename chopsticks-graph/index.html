@@ -9,6 +9,7 @@
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#ffcf33,#201c10);--dot:light-dark(#efb90f,#383118);--ink:light-dark(#1b1710,#ffe9a3);--card:light-dark(#fffdf5,#2f2919);--line:light-dark(#1b1710,#ffe9a3);--soft:light-dark(#f6edcf,#443c25);--you:#1d5bf0;--them:#dd2834;--btn:light-dark(#1b1710,#ffcf33);--onbtn:light-dark(#fff,#1b1710)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+:root.rev{--you:#dd2834;--them:#1d5bf0}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
 body{margin:0;overflow:hidden;position:relative;background:var(--bg);color:var(--ink);font:500 16px/1.4 Rubik,"Trebuchet MS",system-ui,sans-serif;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
@@ -54,7 +55,7 @@ label.set{display:flex;gap:14px;align-items:center;padding:10px 0;cursor:pointer
 label.set span{flex:1}label.set small{display:block;font-size:14px;opacity:.8}
 label.set input{appearance:none;width:54px;height:32px;flex:none;border-radius:16px;background:var(--soft);border:2px solid var(--ink);margin:0;position:relative;cursor:pointer}
 label.set input::after{content:"";position:absolute;width:20px;height:20px;border-radius:50%;background:var(--ink);top:4px;left:4px;transition:left .15s}
-label.set input:checked{background:var(--you)}label.set input:checked::after{left:26px;background:#fff}
+label.set input:checked{background:#1d5bf0}label.set input:checked::after{left:26px;background:#fff}
 .code{display:flex;gap:8px}
 .code input{flex:1;width:0;height:52px;border:2px solid var(--ink);border-radius:14px;background:transparent;text-align:center;font-size:26px;font-weight:800;letter-spacing:.2em;text-transform:uppercase;user-select:text;-webkit-user-select:text}
 .code button{min-width:88px}
@@ -122,6 +123,7 @@ label.set input:checked{background:var(--you)}label.set input:checked::after{lef
  <label class="set"><span>Straight arrows<small>Any arrow you draw becomes a straight line.</small></span><input type="checkbox" role="switch" id="sStraight"></label>
  <label class="set"><span>Curve arrows<small>Smooths your line, but always keeps a bend.</small></span><input type="checkbox" role="switch" id="sCurve"></label>
  <label class="set"><span>Show next move<small>The yellow arrow shows the move about to be made, not the one just made.</small></span><input type="checkbox" role="switch" id="sNext"></label>
+ <label class="set"><span>Reverse colors<small>You become red and they become blue.</small></span><input type="checkbox" role="switch" id="sRev"></label>
  <div class="row"><button id="clear">Clear the graph</button></div>
 </section>
 <section class="panel" id="pSave" hidden aria-label="Save and open">
@@ -146,7 +148,7 @@ const store={get(k){try{return JSON.parse(localStorage.getItem(k))}catch{return 
    edge: p = the drawn line, stored relative to the a->b direction so it follows its circles
    bond: [id, id] = twins: one position reached by different moves, held together by a plain line */
 let G={n:[],e:[],b:[],code:'',ex:false};
-let opt={wob:false,small:false,straight:false,curve:false,next:false,...store.get('chop.settings')};
+let opt={wob:false,small:false,straight:false,curve:false,next:false,rev:false,...store.get('chop.settings')};
 let view={x:0,y:0,k:1}, tool='draw', sel=null, undo=[], redo=[], dirty=false;
 const node=id=>G.n.find(n=>n.id===id);
 const num=(v,d=0)=>Number.isFinite(+v)?+v:d;
@@ -451,8 +453,10 @@ $('fit').onclick=fit;
 const blank=()=>{sel=null;show();change(()=>{G.n=[];G.e=[];G.b=[];G.code=''});fit()};
 $('own').onclick=blank;$('clear').onclick=blank;
 $('setBtn').onclick=()=>{leaveEditor();sel=null;show('pSet');render()};
-const sw={sWob:'wob',sSmall:'small',sStraight:'straight',sCurve:'curve',sNext:'next'};
-const syncSet=()=>{for(const i in sw)$(i).checked=!!opt[sw[i]]};
+const sw={sWob:'wob',sSmall:'small',sStraight:'straight',sCurve:'curve',sNext:'next',sRev:'rev'};
+const syncSet=()=>{for(const i in sw)$(i).checked=!!opt[sw[i]];
+  document.documentElement.classList.toggle('rev',!!opt.rev);
+  $('wy').textContent=opt.rev?'Me (red)':'Me (blue)';$('wt').textContent=opt.rev?'Them (blue)':'Them (red)'};
 for(const i in sw)$(i).onchange=()=>{const k=sw[i];opt[k]=$(i).checked;
   if(opt[k]&&k==='straight')opt.curve=false;if(opt[k]&&k==='curve')opt.straight=false;
   if(k==='wob'){vel.clear();if(opt.wob&&!calm)G.n.forEach(n=>vel.set(n.id,[Math.random()*8-4,Math.random()*8-4]));if(!opt.wob)keep()}
