@@ -213,11 +213,15 @@ const shown=n=>opt.next?nextOf(n):[moveOf(n)].filter(Boolean);
 const HAND=['their left','their right','my left','my right'];
 const hand=i=>HAND[H(i)];
 const tell=m=>!m?'':m.k==='add'?`${hand(m.f)} added to ${hand(m.t)}`:m.k==='split'?`split from ${hand(m.f)} to ${hand(m.t)}`:`exchanged ${hand(m.f)} and ${hand(m.t)}`;
-function inner(m){ // the little arrow between the two numbers
+function inner(m,_,all){ // the little arrow between the two numbers
   if(!m)return'';
-  const at=i=>[i&1?20:-20,i<2?-22:22],[a,b]=(opt.yel?[m.t,m.f]:[m.f,m.t]).map(i=>at(H(i))),d=dist(a,b),ux=(b[0]-a[0])/d,uy=(b[1]-a[1])/d,g=ux&&uy?14:10,h=m.k==='swap'?5:7;
+  // a split and an exchange in one circle use the same spot, so the exchange moves toward the middle
+  const Y=m.k==='swap'&&all.some(q=>q.k==='split')?5:22,at=i=>[i&1?20:-20,i<2?-Y:Y],[a,b]=(opt.yel?[m.t,m.f]:[m.f,m.t]).map(i=>at(H(i))),d=dist(a,b),ux=(b[0]-a[0])/d,uy=(b[1]-a[1])/d,g=ux&&uy?14:10,h=m.k==='swap'?5:7;
   const head=(x,y,s)=>`M${x-s*ux*h-uy*5.5} ${y-s*uy*h+ux*5.5}L${x} ${y}L${x-s*ux*h+uy*5.5} ${y-s*uy*h-ux*5.5}`;
   const x0=a[0]+ux*g,y0=a[1]+uy*g,x1=b[0]-ux*g,y1=b[1]-uy*g;
+  if(m.k==='swap'&&opt.yel){ // an exchange points both ways, so reversed it points inward
+    const cx=(x0+x1)/2,cy=(y0+y1)/2,l=[cx-ux*2.5,cy-uy*2.5],r=[cx+ux*2.5,cy+uy*2.5];
+    return `<path class="mv" d="M${x0-ux*2} ${y0-uy*2}L${l[0]} ${l[1]}${head(...l,1)}M${x1+ux*2} ${y1+uy*2}L${r[0]} ${r[1]}${head(...r,-1)}"/>`}
   return `<path class="mv" d="M${x0} ${y0}L${x1} ${y1}${head(x1,y1,1)}${m.k==='swap'?head(x0,y0,-1):''}"/>`}
 
 // Anything loaded from storage goes through here, so bad data can't break the page.
