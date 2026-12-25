@@ -123,7 +123,8 @@ label.set input:checked{background:#1d5bf0}label.set input:checked::after{left:2
  <label class="set"><span>Straight arrows<small>Any arrow you draw becomes a straight line.</small></span><input type="checkbox" role="switch" id="sStraight"></label>
  <label class="set"><span>Curve arrows<small>Smooths your line, but always keeps a bend.</small></span><input type="checkbox" role="switch" id="sCurve"></label>
  <label class="set"><span>Show next move<small>The yellow arrow shows the move about to be made, not the one just made.</small></span><input type="checkbox" role="switch" id="sNext"></label>
- <label class="set"><span>Reverse colors<small>You become red and they become blue.</small></span><input type="checkbox" role="switch" id="sRev"></label>
+ <label class="set"><span>Reverse colors<small>Blue circles turn red and red circles turn blue.</small></span><input type="checkbox" role="switch" id="sRev"></label>
+ <label class="set"><span>Reverse names<small>Circles keep their colors, but you and your opponent trade places.</small></span><input type="checkbox" role="switch" id="sNam"></label>
  <div class="row"><button id="clear">Clear the graph</button></div>
 </section>
 <section class="panel" id="pSave" hidden aria-label="Save and open">
@@ -148,7 +149,9 @@ const store={get(k){try{return JSON.parse(localStorage.getItem(k))}catch{return 
    edge: p = the drawn line, stored relative to the a->b direction so it follows its circles
    bond: [id, id] = twins: one position reached by different moves, held together by a plain line */
 let G={n:[],e:[],b:[],code:'',ex:false};
-let opt={wob:false,small:false,straight:false,curve:false,next:false,rev:false,...store.get('chop.settings')};
+let opt={wob:false,small:false,straight:false,curve:false,next:false,rev:false,nam:false,...store.get('chop.settings')};
+// "Reverse names" changes only what is shown. These swap between stored and shown values, both ways.
+const H=i=>opt.nam?i^2:i, W=w=>opt.nam?(w==='y'?'t':'y'):w, E=e=>opt.nam&&e?(e==='win'?'lose':'win'):e;
 let view={x:0,y:0,k:1}, tool='draw', sel=null, undo=[], redo=[], dirty=false;
 const node=id=>G.n.find(n=>n.id===id);
 const num=(v,d=0)=>Number.isFinite(+v)?+v:d;
@@ -206,10 +209,11 @@ function nextOf(n){ // every different move that leaves this circle
   return[...out.values()]}
 const shown=n=>opt.next?nextOf(n):[moveOf(n)].filter(Boolean);
 const HAND=['their left','their right','my left','my right'];
-const tell=m=>!m?'':m.k==='add'?`${HAND[m.f]} added to ${HAND[m.t]}`:m.k==='split'?`split from ${HAND[m.f]} to ${HAND[m.t]}`:`exchanged ${HAND[m.f]} and ${HAND[m.t]}`;
+const hand=i=>HAND[H(i)];
+const tell=m=>!m?'':m.k==='add'?`${hand(m.f)} added to ${hand(m.t)}`:m.k==='split'?`split from ${hand(m.f)} to ${hand(m.t)}`:`exchanged ${hand(m.f)} and ${hand(m.t)}`;
 function inner(m){ // the little arrow between the two numbers
   if(!m)return'';
-  const at=i=>[i&1?20:-20,i<2?-22:22],a=at(m.f),b=at(m.t),d=dist(a,b),ux=(b[0]-a[0])/d,uy=(b[1]-a[1])/d,g=ux&&uy?14:10,h=m.k==='swap'?5:7;
+  const at=i=>[i&1?20:-20,i<2?-22:22],a=at(H(m.f)),b=at(H(m.t)),d=dist(a,b),ux=(b[0]-a[0])/d,uy=(b[1]-a[1])/d,g=ux&&uy?14:10,h=m.k==='swap'?5:7;
   const head=(x,y,s)=>`M${x-s*ux*h-uy*5.5} ${y-s*uy*h+ux*5.5}L${x} ${y}L${x-s*ux*h+uy*5.5} ${y-s*uy*h-ux*5.5}`;
   const x0=a[0]+ux*g,y0=a[1]+uy*g,x1=b[0]-ux*g,y1=b[1]-uy*g;
   return `<path class="mv" d="M${x0} ${y0}L${x1} ${y1}${head(x1,y1,1)}${m.k==='swap'?head(x0,y0,-1):''}"/>`}
@@ -278,13 +282,13 @@ function arrow(e){
   return{l:line(body),hit:line(p),h:line([tip,[back[0]-uy*w,back[1]+ux*w],[back[0]+uy*w,back[1]-ux*w]])+'Z'}}
 
 /* ---------- drawing ---------- */
-const who=n=>n.w==='y'?'my':'their';
+const who=n=>W(n.w)==='y'?'my':'their';
 function render(){
   const f=document.activeElement,fk=f?.dataset?.n?`[data-n="${f.dataset.n}"]`:null;
   $('edges').innerHTML=G.e.map((e,i)=>`<g class="edge${sel?.t==='e'&&sel.i===i?' on':''}" data-e="${i}" tabindex="0" role="button" aria-label="Arrow"><path class="hit"/><path class="l"/><path class="h"/></g>`).join('');
   $('bonds').innerHTML=G.b.map(()=>'<path/>').join('');
-  $('nodes').innerHTML=G.n.map(n=>{const c=n.w==='y'?'var(--you)':'var(--them)',v=n.v,ms=shown(n);
-    return `<g class="node${sel?.t==='n'&&sel.id===n.id?' on':''}" data-n="${n.id}" tabindex="0" role="button" aria-label="After ${who(n)} move: them ${v[0]} and ${v[1]}, me ${v[2]} and ${v[3]}${ms.length?(opt.next?', next: ':', ')+ms.map(tell).join(' or '):''}${n.e?', I '+n.e:''}"><g class="jelly"><circle class="ring" r="${R+8}"/><circle class="disc" r="${R}" fill="${c}"/><circle r="${R-2}" clip-path="url(#half)" fill="#000" opacity=".22"/><path d="M0-36V36M-40 0H40" stroke="#fff" stroke-opacity=".3" stroke-width="2"/><text x="-20" y="-14.5">${v[0]}</text><text x="20" y="-14.5">${v[1]}</text><text x="-20" y="29.5">${v[2]}</text><text x="20" y="29.5">${v[3]}</text>${ms.map(inner).join('')}</g>${n.e?`<g class="tag"><rect x="-34" y="${R-6}" width="68" height="26" rx="13"/><text y="${R+12}">I ${n.e}</text></g>`:''}</g>`}).join('');
+  $('nodes').innerHTML=G.n.map(n=>{const c=n.w==='y'?'var(--you)':'var(--them)',v=[0,1,2,3].map(i=>n.v[H(i)]),end=E(n.e),ms=shown(n);
+    return `<g class="node${sel?.t==='n'&&sel.id===n.id?' on':''}" data-n="${n.id}" tabindex="0" role="button" aria-label="After ${who(n)} move: them ${v[0]} and ${v[1]}, me ${v[2]} and ${v[3]}${ms.length?(opt.next?', next: ':', ')+ms.map(tell).join(' or '):''}${end?', I '+end:''}"><g class="jelly"><circle class="ring" r="${R+8}"/><circle class="disc" r="${R}" fill="${c}"/><circle r="${R-2}" clip-path="url(#half)" fill="#000" opacity=".22"/><path d="M0-36V36M-40 0H40" stroke="#fff" stroke-opacity=".3" stroke-width="2"/><text x="-20" y="-14.5">${v[0]}</text><text x="20" y="-14.5">${v[1]}</text><text x="-20" y="29.5">${v[2]}</text><text x="20" y="29.5">${v[3]}</text>${ms.map(inner).join('')}</g>${end?`<g class="tag"><rect x="-34" y="${R-6}" width="68" height="26" rx="13"/><text y="${R+12}">I ${end}</text></g>`:''}</g>`}).join('');
   if(fk)document.querySelector(fk)?.focus({preventScroll:true});
   $('undo').disabled=!undo.length;$('redo').disabled=!redo.length;
   $('tDraw').setAttribute('aria-pressed',tool==='draw');$('tMove').setAttribute('aria-pressed',tool==='move');
@@ -418,22 +422,22 @@ $('hands').innerHTML=['Their left','Their right','My left','My right'].map((t,i)
 const KINDS=['','add','split','swap'];
 function editor(){const n=node(sel.id);if(!n)return;
   $('hands').style.setProperty('--c',n.w==='y'?'var(--you)':'var(--them)');
-  n.v.forEach((v,i)=>$('v'+i).textContent=v);
-  $('wy').setAttribute('aria-pressed',n.w==='y');$('wt').setAttribute('aria-pressed',n.w==='t');
-  for(const e of['','win','lose'])$('e'+(e||0)).setAttribute('aria-pressed',n.e===e);
+  for(let i=0;i<4;i++)$('v'+i).textContent=n.v[H(i)];
+  $('wy').setAttribute('aria-pressed',W(n.w)==='y');$('wt').setAttribute('aria-pressed',W(n.w)==='t');
+  for(const e of['','win','lose'])$('e'+(e||0)).setAttribute('aria-pressed',E(n.e)===e);
   const m=moveOf(n),k=m?m.k:'';for(const q of KINDS)$('k'+(q||0)).setAttribute('aria-pressed',q===k);
   const o=n.w==='t'?0:2,list=k==='add'?[[o,o^2],[o,o^2|1],[o|1,o^2],[o|1,o^2|1]]:k==='split'?[[o,o|1],[o|1,o]]:[];
   const cap=t=>t[0].toUpperCase()+t.slice(1),f=document.activeElement?.id;
   $('where').hidden=!opt.next;$('picks').hidden=!list.length;
-  $('picks').innerHTML=list.map(([a,b],i)=>`<button id="pk${i}" data-f="${a}" data-t="${b}" aria-pressed="${m.f===a&&m.t===b}">${cap(HAND[a])} to ${HAND[b]}</button>`).join('');
+  $('picks').innerHTML=list.map(([a,b],i)=>`<button id="pk${i}" data-f="${a}" data-t="${b}" aria-pressed="${m.f===a&&m.t===b}">${cap(hand(a))} to ${hand(b)}</button>`).join('');
   if(/^pk\d$/.test(f))$(f)?.focus()}
 const edit=f=>change(()=>{const n=node(sel.id);f(n);sync(n)});
 for(let i=0;i<4;i++)for(const[k,d]of[['m',4],['p',1]])$(k+i).onclick=()=>edit(n=>{
-  n.v[i]=(n.v[i]+d)%5; // five fingers means the hand is out, so 4 goes round to 0
+  n.v[H(i)]=(n.v[H(i)]+d)%5; // five fingers means the hand is out, so 4 goes round to 0
   const e=n.v[0]+n.v[1]===0?'win':n.v[2]+n.v[3]===0?'lose':'';
   if(e){n.e=e;n.auto=true}else if(n.auto){n.e='';n.auto=false}});
-$('wy').onclick=()=>edit(n=>{paint(n,'y');n.set=true});$('wt').onclick=()=>edit(n=>{paint(n,'t');n.set=true});
-for(const e of['','win','lose'])$('e'+(e||0)).onclick=()=>edit(n=>{n.e=e;n.auto=false});
+$('wy').onclick=()=>edit(n=>{paint(n,W('y'));n.set=true});$('wt').onclick=()=>edit(n=>{paint(n,W('t'));n.set=true});
+for(const e of['','win','lose'])$('e'+(e||0)).onclick=()=>edit(n=>{n.e=E(e);n.auto=false});
 for(const k of KINDS)$('k'+(k||0)).onclick=()=>edit(n=>{const o=n.w==='t'?0:2;n.m=cleanMove({k,f:0,t:0},o)});
 $('picks').onclick=e=>{const b=e.target.closest('button');if(b)edit(n=>{n.m={k:moveOf(n).k,f:+b.dataset.f,t:+b.dataset.t}})};
 $('delNode').onclick=()=>{const id=sel.id;sel=null;show();change(()=>{const by=G.b.filter(q=>q.includes(id)).map(q=>q[0]===id?q[1]:q[0]);
@@ -446,17 +450,17 @@ $('add').onclick=()=>{
   const c=world(innerWidth/2,innerHeight*.42);let x=c[0],y=c[1];
   for(let k=0;k<400&&G.n.some(n=>dist([n.x,n.y],[x,y])<112);k++){const r=12*Math.sqrt(k),t=k*2.4;x=c[0]+r*Math.cos(t);y=c[1]+r*Math.sin(t)}
   const id=G.n.reduce((m,n)=>Math.max(m,n.id),0)+1;
-  change(()=>G.n.push({id,x,y,v:[1,1,1,1],w:'y',e:'',auto:false,set:false,m:null}));openNode(id)};
+  change(()=>G.n.push({id,x,y,v:[1,1,1,1],w:W('y'),e:'',auto:false,set:false,m:null}));openNode(id)};
 $('undo').onclick=()=>travel(undo,redo);$('redo').onclick=()=>travel(redo,undo);
 $('tDraw').onclick=()=>{tool='draw';render()};$('tMove').onclick=()=>{tool='move';render()};
 $('fit').onclick=fit;
 const blank=()=>{sel=null;show();change(()=>{G.n=[];G.e=[];G.b=[];G.code=''});fit()};
 $('own').onclick=blank;$('clear').onclick=blank;
 $('setBtn').onclick=()=>{leaveEditor();sel=null;show('pSet');render()};
-const sw={sWob:'wob',sSmall:'small',sStraight:'straight',sCurve:'curve',sNext:'next',sRev:'rev'};
+const sw={sWob:'wob',sSmall:'small',sStraight:'straight',sCurve:'curve',sNext:'next',sRev:'rev',sNam:'nam'};
 const syncSet=()=>{for(const i in sw)$(i).checked=!!opt[sw[i]];
   document.documentElement.classList.toggle('rev',!!opt.rev);
-  $('wy').textContent=opt.rev?'Me (red)':'Me (blue)';$('wt').textContent=opt.rev?'Them (blue)':'Them (red)'};
+  for(const[i,w,t]of[['wy',W('y'),'Me'],['wt',W('t'),'Them']]){$(i).className=w;$(i).textContent=`${t} (${(w==='y')!==!!opt.rev?'blue':'red'})`}};
 for(const i in sw)$(i).onchange=()=>{const k=sw[i];opt[k]=$(i).checked;
   if(opt[k]&&k==='straight')opt.curve=false;if(opt[k]&&k==='curve')opt.straight=false;
   if(k==='wob'){vel.clear();if(opt.wob&&!calm)G.n.forEach(n=>vel.set(n.id,[Math.random()*8-4,Math.random()*8-4]));if(!opt.wob)keep()}
