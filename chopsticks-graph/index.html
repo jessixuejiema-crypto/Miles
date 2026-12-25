@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Chopsticks graph</title>
-<meta name="claude:search" content="A graphing tool for Chopsticks, the finger-counting hand game. Each position is a blue or red circle holding a 2x2 grid of finger counts; you swipe between circles to draw arrows, mark wins and losses, and save with a four-letter code. Bold yellow canvas with a game tree on it. Also called a chopsticks game tree, move map or state diagram maker.">
+<meta name="claude:search" content="A graphing tool for Chopsticks, the finger-counting hand game. Each position is a blue or red circle holding a 2x2 grid of finger counts and a small arrow showing the move made; you swipe between circles to draw arrows, mark wins and losses, and save with a four-letter code. Bold yellow canvas with a game tree on it. Also called a chopsticks game tree, move map or state diagram maker.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;700;800&display=swap">
 <style>
@@ -42,6 +42,7 @@ p{margin:6px 0}
 .panel .seg .y[aria-pressed=true]{background:var(--you);color:#fff}
 .panel .seg .t[aria-pressed=true]{background:var(--them);color:#fff}
 .hands{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);border-radius:22px;overflow:hidden;color:#fff;gap:2px;background:rgba(255,255,255,.7)}
+.picks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}.picks button{padding:4px 8px;font-size:15px}.panel .picks [aria-pressed=true]{background:var(--btn);color:var(--onbtn);font-weight:700}
 .hand{background:var(--c);padding:8px;text-align:center;font-size:14px}
 .hand.up{background:color-mix(in srgb,var(--c),#000 22%)}
 .hand div{display:flex;align-items:center;justify-content:space-between}
@@ -69,7 +70,8 @@ label.set input:checked{background:var(--you)}label.set input:checked::after{lef
 .node .disc{stroke:var(--line);stroke-width:4}
 .node .ring{fill:none;stroke:none;stroke-width:5}
 .node.on .ring,.node.hot .ring,.node:focus-visible .ring{stroke:var(--line)}
-.node text{fill:#fff;font-weight:800;font-size:25px;text-anchor:middle;pointer-events:none}
+.node text{fill:#fff;font-weight:800;font-size:21px;text-anchor:middle;pointer-events:none}
+.node .mv{fill:none;stroke:#ffe600;stroke-width:4;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
 .node .tag rect{fill:var(--card);stroke:var(--line);stroke-width:3}
 .node .tag text{fill:var(--ink);font-size:14px;font-weight:700}
 #ghost{fill:none;stroke:var(--line);stroke-width:4;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:2 9}
@@ -78,7 +80,7 @@ label.set input:checked{background:var(--you)}label.set input:checked::after{lef
 </head>
 <body>
 <svg id="board" aria-label="Chopsticks graph">
- <defs><pattern id="dots" width="32" height="32" patternUnits="userSpaceOnUse"><circle cx="16" cy="16" r="2.4" fill="var(--dot)"/></pattern><clipPath id="half"><rect x="-40" y="-40" width="80" height="40"/></clipPath></defs>
+ <defs><pattern id="dots" width="32" height="32" patternUnits="userSpaceOnUse"><circle cx="16" cy="16" r="2.4" fill="var(--dot)"/></pattern><clipPath id="half"><rect x="-50" y="-50" width="100" height="50"/></clipPath></defs>
  <rect width="100%" height="100%" fill="url(#dots)"/>
  <g id="world"><g id="edges"></g><path id="ghost" d=""/><g id="nodes"></g></g>
 </svg>
@@ -101,6 +103,9 @@ label.set input:checked{background:var(--you)}label.set input:checked::after{lef
  <div class="hands" id="hands"></div>
  <h3>Who made this move?</h3>
  <div class="seg"><button id="wy" class="y">Me (blue)</button><button id="wt" class="t">Them (red)</button></div>
+ <h3>What was the move?</h3>
+ <div class="seg"><button id="k0">None</button><button id="kadd">Add</button><button id="ksplit">Split</button><button id="kswap">Exchange</button></div>
+ <div class="picks" id="picks"></div>
  <h3>Does the game end here?</h3>
  <div class="seg"><button id="e0">No</button><button id="ewin">I win</button><button id="elose">I lose</button></div>
  <div class="row"><button id="delNode">Delete move</button></div>
@@ -128,12 +133,14 @@ label.set input:checked{background:var(--you)}label.set input:checked::after{lef
 </section>
 <script>
 {
-const $=i=>document.getElementById(i), R=38, svg=$('board');
+const $=i=>document.getElementById(i), R=44, svg=$('board');
 const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
 const store={get(k){try{return JSON.parse(localStorage.getItem(k))}catch{return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch{return false}}};
 
 /* ---------- state ----------
    node: v = [their left, their right, my left, my right]; w = who moved ('y' me, 't' them); e = ending
+   m = the move, drawn as the arrow inside the circle: {k: '' | 'add' | 'split' | 'swap', f: from hand, t: to hand};
+       null means work it out from the circle before
    edge: p = the drawn line, stored relative to the a->b direction so it follows its circles */
 let G={n:[],e:[],code:'',ex:false};
 let opt={wob:false,small:false,straight:false,curve:false,...store.get('chop.settings')};
@@ -141,9 +148,36 @@ let view={x:0,y:0,k:1}, tool='draw', sel=null, undo=[], redo=[], dirty=false;
 const node=id=>G.n.find(n=>n.id===id);
 const num=(v,d=0)=>Number.isFinite(+v)?+v:d;
 
+const other=o=>o^2; // 0,1 are their hands and 2,3 are mine, so ^2 swaps players
+function cleanMove(m,o){ // o = the mover's first hand
+  if(!m||!['','add','split','swap'].includes(m.k))return null;
+  if(!m.k)return{k:'',f:0,t:0};
+  const f=o+(num(m.f)&1),t=m.k==='add'?other(o)+(num(m.t)&1):f^1;
+  return{k:m.k,f,t}}
+function guess(a,b,w){ // which move turns numbers a into numbers b?
+  const o=w==='t'?0:2,q=other(o),same=i=>a[i]===b[i];
+  if(same(o)&&same(o+1)){
+    for(const t of[q,q+1])if(!same(t)&&same(t^1)&&a[t])for(const f of[o,o+1]){const sum=a[t]+a[f];if(a[f]&&(sum<5?b[t]===sum:b[t]===0||b[t]===sum-5))return{k:'add',f,t}}
+  }else if(same(q)&&same(q+1)&&a[o]+a[o+1]===b[o]+b[o+1]){
+    if(a[o]===b[o+1])return{k:'swap',f:o,t:o+1};
+    const f=b[o]<a[o]?o:o+1;return{k:'split',f,t:f^1}}
+  return null}
+function moveOf(n){
+  if(n.m)return n.m.k?n.m:null;
+  for(const e of G.e)if(e.b===n.id){const m=guess(node(e.a).v,n.v,n.w);if(m)return m}
+  return null}
+const HAND=['their left','their right','my left','my right'];
+const tell=m=>!m?'':m.k==='add'?`${HAND[m.f]} added to ${HAND[m.t]}`:m.k==='split'?`split from ${HAND[m.f]} to ${HAND[m.t]}`:`exchanged ${HAND[m.f]} and ${HAND[m.t]}`;
+function inner(m){ // the little arrow between the two numbers
+  if(!m)return'';
+  const at=i=>[i&1?20:-20,i<2?-22:22],a=at(m.f),b=at(m.t),d=dist(a,b),ux=(b[0]-a[0])/d,uy=(b[1]-a[1])/d,g=ux&&uy?14:10,h=m.k==='swap'?5:7;
+  const head=(x,y,s)=>`M${x-s*ux*h-uy*5.5} ${y-s*uy*h+ux*5.5}L${x} ${y}L${x-s*ux*h+uy*5.5} ${y-s*uy*h-ux*5.5}`;
+  const x0=a[0]+ux*g,y0=a[1]+uy*g,x1=b[0]-ux*g,y1=b[1]-uy*g;
+  return `<path class="mv" d="M${x0} ${y0}L${x1} ${y1}${head(x1,y1,1)}${m.k==='swap'?head(x0,y0,-1):''}"/>`}
+
 // Anything loaded from storage goes through here, so bad data can't break the page.
 function clean(g){
-  const n=(Array.isArray(g?.n)?g.n:[]).slice(0,2000).map(a=>({id:num(a.id)|0,x:num(a.x),y:num(a.y),v:[0,1,2,3].map(i=>Math.min(4,Math.max(0,num(a.v?.[i])|0))),w:a.w==='t'?'t':'y',e:a.e==='win'||a.e==='lose'?a.e:'',auto:!!a.auto,set:!!a.set}));
+  const n=(Array.isArray(g?.n)?g.n:[]).slice(0,2000).map(a=>({id:num(a.id)|0,x:num(a.x),y:num(a.y),v:[0,1,2,3].map(i=>Math.min(4,Math.max(0,num(a.v?.[i])|0))),w:a.w==='t'?'t':'y',e:a.e==='win'||a.e==='lose'?a.e:'',auto:!!a.auto,set:!!a.set,m:cleanMove(a.m,a.w==='t'?0:2)}));
   const ids=new Set(n.map(a=>a.id));
   const e=(Array.isArray(g?.e)?g.e:[]).slice(0,5000).filter(a=>a.a!==a.b&&ids.has(a.a)&&ids.has(a.b)).map(a=>({a:a.a,b:a.b,p:(Array.isArray(a.p)?a.p:[]).slice(0,200).map(q=>[num(q?.[0]),num(q?.[1])])}));
   return {n,e,code:/^[A-Z]{4}$/.test(g?.code)?g.code:'',ex:!!g?.ex};
@@ -155,10 +189,10 @@ function travel(from,to){if(!from.length)return;to.push(snap());const code=G.cod
 
 function example(){
   const tall=innerHeight>innerWidth*.9;
-  const rows=[[1,[1,1,1,1],'t',0,0],[2,[2,1,1,1],'y',10,1],[3,[2,1,3,1],'t',-85,2],[4,[2,1,2,1],'t',85,2.15],[5,[0,1,3,1],'y',-110,3.1],[6,[0,1,4,1],'t',-80,4.15],[7,[0,0,4,1],'y',-105,5.2,'win'],[8,[4,1,2,1],'y',110,3.2],[9,[4,1,2,0],'t',80,4.2],[10,[4,3,2,0],'y',110,5.2],[11,[4,3,0,0],'t',30,6.1,'lose']];
-  const n=rows.map(([id,v,w,o,r,e=''])=>{const l=r*122;return{id,v,w,e,auto:!!e,x:tall?o:l,y:tall?l:o}});
-  const bend=[.06,.16,-.16,.12,-.14,.12,-.12,.13,-.14,.16];
-  const e=[[1,2],[2,3],[2,4],[3,5],[5,6],[6,7],[4,8],[8,9],[9,10],[10,11]].map(([a,b],i)=>({a,b,p:[...Array(15)].map((_,j)=>(j+1)/16).map(t=>[t,bend[i]*Math.sin(Math.PI*t)*(tall?1:-1)])}));
+  const rows=[[1,[1,1,1,1],'t',0,0],[2,[2,1,1,1],'y',10,1],[3,[2,1,3,1],'t',-85,2],[4,[2,1,2,1],'t',85,2.15],[5,[0,1,3,1],'y',-110,3.1],[6,[0,1,4,1],'t',-80,4.15],[7,[0,0,4,1],'y',-105,5.2,'win'],[12,[2,1,2,2],'y',0,3.2],[8,[4,1,2,1],'y',110,3.2],[9,[4,1,2,0],'t',80,4.2],[10,[4,3,2,0],'y',110,5.2],[11,[4,3,0,0],'t',30,6.1,'lose']];
+  const n=rows.map(([id,v,w,o,r,e=''])=>{const l=r*138;return{id,v,w,e,auto:!!e,x:tall?o:l,y:tall?l:o}});
+  const bend=[.06,.16,-.16,.12,-.14,-.14,.12,-.12,.13,-.14,.16];
+  const e=[[1,2],[2,3],[2,4],[3,5],[3,12],[5,6],[6,7],[4,8],[8,9],[9,10],[10,11]].map(([a,b],i)=>({a,b,p:[...Array(15)].map((_,j)=>(j+1)/16).map(t=>[t,bend[i]*Math.sin(Math.PI*t)*(tall?1:-1)])}));
   return clean({n,e,ex:true});
 }
 
@@ -208,12 +242,12 @@ const who=n=>n.w==='y'?'my':'their';
 function render(){
   const f=document.activeElement,fk=f?.dataset?.n?`[data-n="${f.dataset.n}"]`:null;
   $('edges').innerHTML=G.e.map((e,i)=>`<g class="edge${sel?.t==='e'&&sel.i===i?' on':''}" data-e="${i}" tabindex="0" role="button" aria-label="Arrow"><path class="hit"/><path class="l"/><path class="h"/></g>`).join('');
-  $('nodes').innerHTML=G.n.map(n=>{const c=n.w==='y'?'var(--you)':'var(--them)',v=n.v;
-    return `<g class="node${sel?.t==='n'&&sel.id===n.id?' on':''}" data-n="${n.id}" tabindex="0" role="button" aria-label="After ${who(n)} move: them ${v[0]} and ${v[1]}, me ${v[2]} and ${v[3]}${n.e?', I '+n.e:''}"><g class="jelly"><circle class="ring" r="${R+8}"/><circle class="disc" r="${R}" fill="${c}"/><circle r="${R-2}" clip-path="url(#half)" fill="#000" opacity=".22"/><path d="M0-30V30M-34 0H34" stroke="#fff" stroke-opacity=".55" stroke-width="2"/><text x="-15" y="-6">${v[0]}</text><text x="15" y="-6">${v[1]}</text><text x="-15" y="24">${v[2]}</text><text x="15" y="24">${v[3]}</text></g>${n.e?`<g class="tag"><rect x="-34" y="${R-6}" width="68" height="26" rx="13"/><text y="${R+12}">I ${n.e}</text></g>`:''}</g>`}).join('');
+  $('nodes').innerHTML=G.n.map(n=>{const c=n.w==='y'?'var(--you)':'var(--them)',v=n.v,m=moveOf(n);
+    return `<g class="node${sel?.t==='n'&&sel.id===n.id?' on':''}" data-n="${n.id}" tabindex="0" role="button" aria-label="After ${who(n)} move: them ${v[0]} and ${v[1]}, me ${v[2]} and ${v[3]}${m?', '+tell(m):''}${n.e?', I '+n.e:''}"><g class="jelly"><circle class="ring" r="${R+8}"/><circle class="disc" r="${R}" fill="${c}"/><circle r="${R-2}" clip-path="url(#half)" fill="#000" opacity=".22"/><path d="M0-36V36M-40 0H40" stroke="#fff" stroke-opacity=".3" stroke-width="2"/><text x="-20" y="-14.5">${v[0]}</text><text x="20" y="-14.5">${v[1]}</text><text x="-20" y="29.5">${v[2]}</text><text x="20" y="29.5">${v[3]}</text>${inner(m)}</g>${n.e?`<g class="tag"><rect x="-34" y="${R-6}" width="68" height="26" rx="13"/><text y="${R+12}">I ${n.e}</text></g>`:''}</g>`}).join('');
   if(fk)document.querySelector(fk)?.focus({preventScroll:true});
   $('undo').disabled=!undo.length;$('redo').disabled=!redo.length;
   $('tDraw').setAttribute('aria-pressed',tool==='draw');$('tMove').setAttribute('aria-pressed',tool==='move');
-  $('own').hidden=!G.ex;
+  $('own').hidden=!G.ex;$('note').hidden=sel?.t==='n';
   $('noteText').textContent=G.ex?'This is an example game.':!G.n.length?'Press Add move to plot your first circle.':G.n.length>1&&!G.e.length?'Swipe from one circle to another to add an arrow.':'';
   place();if(sel?.t==='n')editor();
 }
@@ -243,8 +277,8 @@ function wake(){if(!opt.wob)return;quiet=frames=0;raf||=requestAnimationFrame(ti
 function tick(){
   raf=0;if(!opt.wob)return;
   const F=new Map(G.n.map(n=>[n.id,[0,0]])),push=(id,x,y)=>{const f=F.get(id);f[0]+=x;f[1]+=y};
-  for(const e of G.e){const a=node(e.a),b=node(e.b),dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy)||1,f=(d-135)*(d>135?.012:.04)/d;push(e.a,dx*f,dy*f);push(e.b,-dx*f,-dy*f)}
-  G.n.forEach((a,i)=>{for(let j=i+1;j<G.n.length;j++){const b=G.n[j];let dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy);if(d<1){dx=1;dy=j%2-.5;d=1}if(d<118){const f=(118-d)*.05/d;push(a.id,-dx*f,-dy*f);push(b.id,dx*f,dy*f)}}
+  for(const e of G.e){const a=node(e.a),b=node(e.b),dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy)||1,f=(d-150)*(d>150?.012:.04)/d;push(e.a,dx*f,dy*f);push(e.b,-dx*f,-dy*f)}
+  G.n.forEach((a,i)=>{for(let j=i+1;j<G.n.length;j++){const b=G.n[j];let dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy);if(d<1){dx=1;dy=j%2-.5;d=1}if(d<132){const f=(132-d)*.05/d;push(a.id,-dx*f,-dy*f);push(b.id,dx*f,dy*f)}}
     for(const e of G.e){if(e.a===a.id||e.b===a.id||!e.pts)continue;let m=R+24,q=null;for(const p of e.pts){const d=Math.hypot(a.x-p[0],a.y-p[1]);if(d<m){m=d;q=p}}
       if(q){const d=m||1,f=(R+24-m)*.06/d,x=(a.x-q[0]||.5)*f,y=(a.y-q[1])*f;push(a.id,x,y);push(e.a,-x/2,-y/2);push(e.b,-x/2,-y/2)}}});
   let top=0;
@@ -304,6 +338,8 @@ function thin(p,tol){ // drop points that barely change the line
   if(p.length<3)return p;const a=p[0],b=p[p.length-1],L=dist(a,b)||1;let m=0,k=0;
   for(let i=1;i<p.length-1;i++){const d=dist(a,b)<1?dist(p[i],a):Math.abs((b[0]-a[0])*(a[1]-p[i][1])-(a[0]-p[i][0])*(b[1]-a[1]))/L;if(d>m){m=d;k=i}}
   return m<tol?[a,b]:[...thin(p.slice(0,k+1),tol).slice(0,-1),...thin(p.slice(k),tol)]}
+// a move belongs to the player who made it, so it turns round with the color
+function paint(n,w){if(n.w!==w){n.w=w;if(n.m?.k){n.m.f^=2;n.m.t=n.m.k==='add'?n.m.t^2:n.m.f^1}}}
 function connect(a,b,pts){
   const A=node(a),B=node(b),dx=B.x-A.x,dy=B.y-A.y,D=dx*dx+dy*dy||1;
   // keep only what was drawn between the two circles
@@ -311,7 +347,7 @@ function connect(a,b,pts){
   const p=thin(pts.slice(i,j),1.2).slice(0,200).map(([x,y])=>{x-=A.x;y-=A.y;return[+((x*dx+y*dy)/D).toFixed(4),+((y*dx-x*dy)/D).toFixed(4)]});
   change(()=>{
     // players take turns, so a circle's first incoming arrow gives it the other colour
-    if(!B.set&&!G.e.some(e=>e.b===b))B.w=A.w==='y'?'t':'y';
+    if(!B.set&&!G.e.some(e=>e.b===b))paint(B,A.w==='y'?'t':'y');
     G.e=G.e.filter(e=>e.a!==a||e.b!==b);G.e.push({a,b,p})})}
 
 /* ---------- panels ---------- */
@@ -328,31 +364,40 @@ addEventListener('keydown',e=>{
   else if(!typing&&(e.key==='Delete'||e.key==='Backspace')&&sel){e.preventDefault();$(sel.t==='n'?'delNode':'delEdge').click()}});
 function openNode(id){sel={t:'n',id};if(!home||!still())home={...view};show('pNode');render();
   // slide the circle clear of the panel
-  const n=node(id),r=$('pNode').getBoundingClientRect(),side=r.left>60,x=view.x+n.x*view.k,y=view.y+n.y*view.k,m=60*Math.max(1,view.k);
+  const n=node(id),r=$('pNode').getBoundingClientRect(),side=r.left>60,x=view.x+n.x*view.k,y=view.y+n.y*view.k,m=66*Math.max(1,view.k);
   const maxX=side?r.left-m:innerWidth-m,maxY=side?innerHeight-90:r.top-m;
   view.x+=Math.min(0,maxX-x)+Math.max(0,m-x);view.y+=Math.min(0,maxY-y)+Math.max(0,Math.min(64+m,maxY)-y);moved={...view};place()}
 function openEdge(i){sel={t:'e',i};show('pEdge');render()}
 $('hands').innerHTML=['Their left','Their right','My left','My right'].map((t,i)=>`<div class="hand${i<2?' up':''}">${t}<div><button id="m${i}" aria-label="${t}: one less">−</button><b id="v${i}"></b><button id="p${i}" aria-label="${t}: one more">+</button></div></div>`).join('');
+const KINDS=['','add','split','swap'];
 function editor(){const n=node(sel.id);if(!n)return;
   $('hands').style.setProperty('--c',n.w==='y'?'var(--you)':'var(--them)');
   n.v.forEach((v,i)=>$('v'+i).textContent=v);
   $('wy').setAttribute('aria-pressed',n.w==='y');$('wt').setAttribute('aria-pressed',n.w==='t');
-  for(const e of['','win','lose'])$('e'+(e||0)).setAttribute('aria-pressed',n.e===e)}
+  for(const e of['','win','lose'])$('e'+(e||0)).setAttribute('aria-pressed',n.e===e);
+  const m=moveOf(n),k=m?m.k:'';for(const q of KINDS)$('k'+(q||0)).setAttribute('aria-pressed',q===k);
+  const o=n.w==='t'?0:2,list=k==='add'?[[o,o^2],[o,o^2|1],[o|1,o^2],[o|1,o^2|1]]:k==='split'?[[o,o|1],[o|1,o]]:[];
+  const cap=t=>t[0].toUpperCase()+t.slice(1),f=document.activeElement?.id;
+  $('picks').hidden=!list.length;
+  $('picks').innerHTML=list.map(([a,b],i)=>`<button id="pk${i}" data-f="${a}" data-t="${b}" aria-pressed="${m.f===a&&m.t===b}">${cap(HAND[a])} to ${HAND[b]}</button>`).join('');
+  if(/^pk\d$/.test(f))$(f)?.focus()}
 const edit=f=>change(()=>f(node(sel.id)));
 for(let i=0;i<4;i++)for(const[k,d]of[['m',4],['p',1]])$(k+i).onclick=()=>edit(n=>{
   n.v[i]=(n.v[i]+d)%5; // five fingers means the hand is out, so 4 goes round to 0
   const e=n.v[0]+n.v[1]===0?'win':n.v[2]+n.v[3]===0?'lose':'';
   if(e){n.e=e;n.auto=true}else if(n.auto){n.e='';n.auto=false}});
-$('wy').onclick=()=>edit(n=>{n.w='y';n.set=true});$('wt').onclick=()=>edit(n=>{n.w='t';n.set=true});
+$('wy').onclick=()=>edit(n=>{paint(n,'y');n.set=true});$('wt').onclick=()=>edit(n=>{paint(n,'t');n.set=true});
 for(const e of['','win','lose'])$('e'+(e||0)).onclick=()=>edit(n=>{n.e=e;n.auto=false});
+for(const k of KINDS)$('k'+(k||0)).onclick=()=>edit(n=>{const o=n.w==='t'?0:2;n.m=cleanMove({k,f:0,t:0},o)});
+$('picks').onclick=e=>{const b=e.target.closest('button');if(b)edit(n=>{n.m={k:moveOf(n).k,f:+b.dataset.f,t:+b.dataset.t}})};
 $('delNode').onclick=()=>{const id=sel.id;sel=null;show();change(()=>{G.n=G.n.filter(n=>n.id!==id);G.e=G.e.filter(e=>e.a!==id&&e.b!==id)})};
 $('delEdge').onclick=()=>{const i=sel.i;sel=null;show();change(()=>G.e.splice(i,1))};
 $('flip').onclick=()=>{const i=sel.i;sel=null;show();change(()=>{const e=G.e[i];G.e=G.e.filter(q=>q===e||q.a!==e.b||q.b!==e.a);[e.a,e.b]=[e.b,e.a];e.p=e.p.map(([t,s])=>[1-t,-s]).reverse();delete e.c})};
 $('add').onclick=()=>{
   const c=world(innerWidth/2,innerHeight*.42);let x=c[0],y=c[1];
-  for(let k=0;k<400&&G.n.some(n=>dist([n.x,n.y],[x,y])<100);k++){const r=12*Math.sqrt(k),t=k*2.4;x=c[0]+r*Math.cos(t);y=c[1]+r*Math.sin(t)}
+  for(let k=0;k<400&&G.n.some(n=>dist([n.x,n.y],[x,y])<112);k++){const r=12*Math.sqrt(k),t=k*2.4;x=c[0]+r*Math.cos(t);y=c[1]+r*Math.sin(t)}
   const id=G.n.reduce((m,n)=>Math.max(m,n.id),0)+1;
-  change(()=>G.n.push({id,x,y,v:[1,1,1,1],w:'y',e:'',auto:false,set:false}));openNode(id)};
+  change(()=>G.n.push({id,x,y,v:[1,1,1,1],w:'y',e:'',auto:false,set:false,m:null}));openNode(id)};
 $('undo').onclick=()=>travel(undo,redo);$('redo').onclick=()=>travel(redo,undo);
 $('tDraw').onclick=()=>{tool='draw';render()};$('tMove').onclick=()=>{tool='move';render()};
 $('fit').onclick=fit;
