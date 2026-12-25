@@ -104,7 +104,7 @@ label.set input:checked{background:var(--you)}label.set input:checked::after{lef
  <div class="hands" id="hands"></div>
  <h3>Who made this move?</h3>
  <div class="seg"><button id="wy" class="y">Me (blue)</button><button id="wt" class="t">Them (red)</button></div>
- <h3>What was the move?</h3>
+ <h3>What was the move?</h3><p id="where">Its yellow arrow shows on the circle before this one.</p>
  <div class="seg"><button id="k0">None</button><button id="kadd">Add</button><button id="ksplit">Split</button><button id="kswap">Exchange</button></div>
  <div class="picks" id="picks"></div>
  <h3>Does the game end here?</h3>
@@ -121,6 +121,7 @@ label.set input:checked{background:var(--you)}label.set input:checked::after{lef
  <label class="set"><span>Smaller arrows<small>Short arrows that float between circles without touching them.</small></span><input type="checkbox" role="switch" id="sSmall"></label>
  <label class="set"><span>Straight arrows<small>Any arrow you draw becomes a straight line.</small></span><input type="checkbox" role="switch" id="sStraight"></label>
  <label class="set"><span>Curve arrows<small>Smooths your line, but always keeps a bend.</small></span><input type="checkbox" role="switch" id="sCurve"></label>
+ <label class="set"><span>Show next move<small>The yellow arrow shows the move about to be made, not the one just made.</small></span><input type="checkbox" role="switch" id="sNext"></label>
  <div class="row"><button id="clear">Clear the graph</button></div>
 </section>
 <section class="panel" id="pSave" hidden aria-label="Save and open">
@@ -145,7 +146,7 @@ const store={get(k){try{return JSON.parse(localStorage.getItem(k))}catch{return 
    edge: p = the drawn line, stored relative to the a->b direction so it follows its circles
    bond: [id, id] = twins: one position reached by different moves, held together by a plain line */
 let G={n:[],e:[],b:[],code:'',ex:false};
-let opt={wob:false,small:false,straight:false,curve:false,...store.get('chop.settings')};
+let opt={wob:false,small:false,straight:false,curve:false,next:false,...store.get('chop.settings')};
 let view={x:0,y:0,k:1}, tool='draw', sel=null, undo=[], redo=[], dirty=false;
 const node=id=>G.n.find(n=>n.id===id);
 const num=(v,d=0)=>Number.isFinite(+v)?+v:d;
@@ -171,6 +172,7 @@ const bonded=(a,b)=>G.b.some(q=>q[0]===a&&q[1]===b||q[0]===b&&q[1]===a);
 const flipW=w=>w==='y'?'t':'y', key=(w,m)=>w+m.k+m.f+m.t;
 function sync(n){for(const i of twins(n.id))if(i!==n.id){const o=node(i);o.v=[...n.v];o.e=n.e;o.auto=n.auto}}
 function strays(n){ // arrows into n whose move is not the one n shows
+  if(opt.next)return[]; // each move shows on the circle it starts from, so merging is fine
   const inc=G.e.filter(e=>e.b===n.id);if(inc.length<2||n.m&&!n.m.k)return[];
   const all=[];
   for(const e of inc){const a=node(e.a);for(const w of[flipW(a.w),n.w]){const m=guess(a.v,n.v,w);if(m){all.push({e,w,m,k:key(w,m)});break}}}
@@ -195,6 +197,12 @@ function moveOf(n){
   if(n.m)return n.m.k?n.m:null;
   for(const e of G.e)if(e.b===n.id){const m=guess(node(e.a).v,n.v,n.w);if(m)return m}
   return null}
+function nextOf(n){ // every different move that leaves this circle
+  const out=new Map();
+  for(const e of G.e)if(e.a===n.id){const b=node(e.b),g=guess(n.v,b.v,b.w),many=G.e.filter(q=>q.b===e.b).length>1;
+    const m=many?g||b.m:b.m||g;if(m?.k)out.set(key(b.w,m),m)}
+  return[...out.values()]}
+const shown=n=>opt.next?nextOf(n):[moveOf(n)].filter(Boolean);
 const HAND=['their left','their right','my left','my right'];
 const tell=m=>!m?'':m.k==='add'?`${HAND[m.f]} added to ${HAND[m.t]}`:m.k==='split'?`split from ${HAND[m.f]} to ${HAND[m.t]}`:`exchanged ${HAND[m.f]} and ${HAND[m.t]}`;
 function inner(m){ // the little arrow between the two numbers
@@ -273,8 +281,8 @@ function render(){
   const f=document.activeElement,fk=f?.dataset?.n?`[data-n="${f.dataset.n}"]`:null;
   $('edges').innerHTML=G.e.map((e,i)=>`<g class="edge${sel?.t==='e'&&sel.i===i?' on':''}" data-e="${i}" tabindex="0" role="button" aria-label="Arrow"><path class="hit"/><path class="l"/><path class="h"/></g>`).join('');
   $('bonds').innerHTML=G.b.map(()=>'<path/>').join('');
-  $('nodes').innerHTML=G.n.map(n=>{const c=n.w==='y'?'var(--you)':'var(--them)',v=n.v,m=moveOf(n);
-    return `<g class="node${sel?.t==='n'&&sel.id===n.id?' on':''}" data-n="${n.id}" tabindex="0" role="button" aria-label="After ${who(n)} move: them ${v[0]} and ${v[1]}, me ${v[2]} and ${v[3]}${m?', '+tell(m):''}${n.e?', I '+n.e:''}"><g class="jelly"><circle class="ring" r="${R+8}"/><circle class="disc" r="${R}" fill="${c}"/><circle r="${R-2}" clip-path="url(#half)" fill="#000" opacity=".22"/><path d="M0-36V36M-40 0H40" stroke="#fff" stroke-opacity=".3" stroke-width="2"/><text x="-20" y="-14.5">${v[0]}</text><text x="20" y="-14.5">${v[1]}</text><text x="-20" y="29.5">${v[2]}</text><text x="20" y="29.5">${v[3]}</text>${inner(m)}</g>${n.e?`<g class="tag"><rect x="-34" y="${R-6}" width="68" height="26" rx="13"/><text y="${R+12}">I ${n.e}</text></g>`:''}</g>`}).join('');
+  $('nodes').innerHTML=G.n.map(n=>{const c=n.w==='y'?'var(--you)':'var(--them)',v=n.v,ms=shown(n);
+    return `<g class="node${sel?.t==='n'&&sel.id===n.id?' on':''}" data-n="${n.id}" tabindex="0" role="button" aria-label="After ${who(n)} move: them ${v[0]} and ${v[1]}, me ${v[2]} and ${v[3]}${ms.length?(opt.next?', next: ':', ')+ms.map(tell).join(' or '):''}${n.e?', I '+n.e:''}"><g class="jelly"><circle class="ring" r="${R+8}"/><circle class="disc" r="${R}" fill="${c}"/><circle r="${R-2}" clip-path="url(#half)" fill="#000" opacity=".22"/><path d="M0-36V36M-40 0H40" stroke="#fff" stroke-opacity=".3" stroke-width="2"/><text x="-20" y="-14.5">${v[0]}</text><text x="20" y="-14.5">${v[1]}</text><text x="-20" y="29.5">${v[2]}</text><text x="20" y="29.5">${v[3]}</text>${ms.map(inner).join('')}</g>${n.e?`<g class="tag"><rect x="-34" y="${R-6}" width="68" height="26" rx="13"/><text y="${R+12}">I ${n.e}</text></g>`:''}</g>`}).join('');
   if(fk)document.querySelector(fk)?.focus({preventScroll:true});
   $('undo').disabled=!undo.length;$('redo').disabled=!redo.length;
   $('tDraw').setAttribute('aria-pressed',tool==='draw');$('tMove').setAttribute('aria-pressed',tool==='move');
@@ -414,7 +422,7 @@ function editor(){const n=node(sel.id);if(!n)return;
   const m=moveOf(n),k=m?m.k:'';for(const q of KINDS)$('k'+(q||0)).setAttribute('aria-pressed',q===k);
   const o=n.w==='t'?0:2,list=k==='add'?[[o,o^2],[o,o^2|1],[o|1,o^2],[o|1,o^2|1]]:k==='split'?[[o,o|1],[o|1,o]]:[];
   const cap=t=>t[0].toUpperCase()+t.slice(1),f=document.activeElement?.id;
-  $('picks').hidden=!list.length;
+  $('where').hidden=!opt.next;$('picks').hidden=!list.length;
   $('picks').innerHTML=list.map(([a,b],i)=>`<button id="pk${i}" data-f="${a}" data-t="${b}" aria-pressed="${m.f===a&&m.t===b}">${cap(HAND[a])} to ${HAND[b]}</button>`).join('');
   if(/^pk\d$/.test(f))$(f)?.focus()}
 const edit=f=>change(()=>{const n=node(sel.id);f(n);sync(n)});
@@ -443,12 +451,12 @@ $('fit').onclick=fit;
 const blank=()=>{sel=null;show();change(()=>{G.n=[];G.e=[];G.b=[];G.code=''});fit()};
 $('own').onclick=blank;$('clear').onclick=blank;
 $('setBtn').onclick=()=>{leaveEditor();sel=null;show('pSet');render()};
-const sw={sWob:'wob',sSmall:'small',sStraight:'straight',sCurve:'curve'};
+const sw={sWob:'wob',sSmall:'small',sStraight:'straight',sCurve:'curve',sNext:'next'};
 const syncSet=()=>{for(const i in sw)$(i).checked=!!opt[sw[i]]};
 for(const i in sw)$(i).onchange=()=>{const k=sw[i];opt[k]=$(i).checked;
   if(opt[k]&&k==='straight')opt.curve=false;if(opt[k]&&k==='curve')opt.straight=false;
   if(k==='wob'){vel.clear();if(opt.wob&&!calm)G.n.forEach(n=>vel.set(n.id,[Math.random()*8-4,Math.random()*8-4]));if(!opt.wob)keep()}
-  syncSet();store.set('chop.settings',opt);place();wake()};
+  syncSet();store.set('chop.settings',opt);if(k==='next'&&tangled())change(untangle);else render();wake()};
 
 /* ---------- save and open with a four-letter code ---------- */
 let over='',busy=false;
