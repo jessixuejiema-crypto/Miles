@@ -142,6 +142,7 @@ label.set input:checked{background:#1d5bf0}label.set input:checked::after{left:2
  <label class="set"><span>Reverse arrows inside circles<small>The yellow arrows point back to the hand that made the move.</small></span><input type="checkbox" role="switch" id="sYel"></label>
  <label class="set"><span>Show next move<small>The yellow arrow shows the move about to be made, not the one just made.</small></span><input type="checkbox" role="switch" id="sNext"></label>
  <label class="set"><span>Labels<small>Small numbers match each move to its next circle when one circle leads to several.</small></span><input type="checkbox" role="switch" id="sLab"></label>
+ <label class="set"><span>Smaller circles<small>Bigger circles with several moves shrink to normal size.</small></span><input type="checkbox" role="switch" id="sCir"></label>
  <label class="set"><span>Reverse colors<small>Blue circles turn red and red circles turn blue.</small></span><input type="checkbox" role="switch" id="sRev"></label>
  <label class="set"><span>Reverse names<small>Circles keep their colors, but you and your opponent trade places.</small></span><input type="checkbox" role="switch" id="sNam"></label>
  <div class="row"><button id="clear">Clear the graph</button></div>
@@ -169,7 +170,7 @@ const store={get(k){try{return JSON.parse(localStorage.getItem(k))}catch{return 
    edge: p = the drawn line, stored relative to the a->b direction so it follows its circles
    bond: [id, id] = twins: one position reached by different moves, held together by a plain line */
 let G={n:[],e:[],b:[],code:'',ex:false};
-let opt={wob:false,small:false,straight:false,curve:false,next:false,rev:false,nam:false,back:false,yel:false,lab:true,...store.get('chop.settings')};
+let opt={wob:false,small:false,straight:false,curve:false,next:false,rev:false,nam:false,back:false,yel:false,lab:true,cir:false,...store.get('chop.settings')};
 // "Reverse names" changes only what is shown. These swap between stored and shown values, both ways.
 const H=i=>opt.nam?i^2:i, W=w=>opt.nam?(w==='y'?'t':'y'):w, E=e=>opt.nam&&e?(e==='win'?'lose':'win'):e;
 let view={x:0,y:0,k:1}, tool='draw', sel=null, undo=[], redo=[], dirty=false;
@@ -253,7 +254,7 @@ function roomy(n,list){ // a bigger circle with a clear spot for every arrow and
     out+=stroke(x0,y,x1,y,m.k==='swap');
     if(!inside)r=Math.max(r,Math.ceil(Math.hypot(Math.abs(y)+7,w/2)+4));
     row=inside?1:Math.max(1,row)+1}
-  n.r=r;n.pic=out}
+  n.r=opt.cir?R:r;n.s=n.r/r;n.pic=out} // s shrinks what is inside to match
 const rad=n=>n.r||R;
 const bead=(x,y,r,t)=>`<g class="bead" transform="translate(${x} ${y})"><rect x="${-Math.max(r,(t+'').length*4+2)}" y="${-r}" width="${2*Math.max(r,(t+'').length*4+2)}" height="${2*r}" rx="${r}"/><text y="${r*.58}">${t}</text></g>`;
 function nextOf(n){ // every different move that leaves this circle
@@ -365,7 +366,7 @@ function render(){
   $('edges').innerHTML=G.e.map((e,i)=>`<g class="edge${sel?.t==='e'&&sel.i===i?' on':''}" data-e="${i}" tabindex="0" role="button" aria-label="Arrow"><path class="hit"/><path class="l"/><path class="h"/></g>`).join('');
   $('bonds').innerHTML=G.b.map(()=>'<path/>').join('');
   $('nodes').innerHTML=G.n.map(n=>{const c=n.w==='y'?'var(--you)':'var(--them)',r=rad(n),dx=n.pic?34:20,dy=n.pic?30:22,v=[0,1,2,3].map(i=>n.v[H(i)]),end=E(n.e),ms=shown(n);
-    return `<g class="node${sel?.t==='n'&&sel.id===n.id?' on':''}" data-n="${n.id}" tabindex="0" role="button" aria-label="After ${who(n)} move: them ${v[0]} and ${v[1]}, me ${v[2]} and ${v[3]}${ms.length?(opt.next?', next: ':', ')+ms.map((m,i)=>(opt.next&&n.nos?.[i]?n.nos[i].join(' and ')+', ':'')+tell(m)).join(' or '):''}${end?', I '+end:''}"><g class="jelly"><circle class="ring" r="${r+8}"/><circle class="disc" r="${r}" fill="${c}"/><path d="M${2-r} 0A${r-2} ${r-2} 0 0 1 ${r-2} 0Z" fill="#000" opacity=".22"/><path d="M0 ${8-r}V${r-8}M${4-r} 0H${r-4}" stroke="#fff" stroke-opacity=".3" stroke-width="2"/>${v.map((q,i)=>`<text class="num" x="${i&1?dx:-dx}" y="${(i<2?-dy:dy)+7.5}">${q}</text>`).join('')}${n.pic||ms.map(inner).join('')}</g>${end?`<g class="tag"><rect x="-34" y="${r-6}" width="68" height="26" rx="13"/><text y="${r+12}">I ${end}</text></g>`:''}</g>`}).join('');
+    return `<g class="node${sel?.t==='n'&&sel.id===n.id?' on':''}" data-n="${n.id}" tabindex="0" role="button" aria-label="After ${who(n)} move: them ${v[0]} and ${v[1]}, me ${v[2]} and ${v[3]}${ms.length?(opt.next?', next: ':', ')+ms.map((m,i)=>(opt.next&&n.nos?.[i]?n.nos[i].join(' and ')+', ':'')+tell(m)).join(' or '):''}${end?', I '+end:''}"><g class="jelly"><circle class="ring" r="${r+8}"/><circle class="disc" r="${r}" fill="${c}"/><path d="M${2-r} 0A${r-2} ${r-2} 0 0 1 ${r-2} 0Z" fill="#000" opacity=".22"/><path d="M0 ${8-r}V${r-8}M${4-r} 0H${r-4}" stroke="#fff" stroke-opacity=".3" stroke-width="2"/><g class="in"${n.pic?` transform="scale(${n.s})"`:''}>${v.map((q,i)=>`<text class="num" x="${i&1?dx:-dx}" y="${(i<2?-dy:dy)+7.5}">${q}</text>`).join('')}${n.pic||ms.map(inner).join('')}</g></g>${end?`<g class="tag"><rect x="-34" y="${r-6}" width="68" height="26" rx="13"/><text y="${r+12}">I ${end}</text></g>`:''}</g>`}).join('');
   if(fk)document.querySelector(fk)?.focus({preventScroll:true});
   $('undo').disabled=!undo.length;$('redo').disabled=!redo.length;
   $('tDraw').setAttribute('aria-pressed',tool==='draw');$('tMove').setAttribute('aria-pressed',tool==='move');
@@ -560,7 +561,7 @@ $('fit').onclick=fit;
 const blank=()=>{sel=null;show();change(()=>{G.n=[];G.e=[];G.b=[];G.code=''});fit()};
 $('own').onclick=blank;$('clear').onclick=blank;
 $('setBtn').onclick=()=>{leaveEditor();sel=null;show('pSet');render()};
-const sw={sWob:'wob',sSmall:'small',sStraight:'straight',sCurve:'curve',sNext:'next',sRev:'rev',sNam:'nam',sBack:'back',sYel:'yel',sLab:'lab'};
+const sw={sWob:'wob',sSmall:'small',sStraight:'straight',sCurve:'curve',sNext:'next',sRev:'rev',sNam:'nam',sBack:'back',sYel:'yel',sLab:'lab',sCir:'cir'};
 const syncSet=()=>{for(const i in sw)$(i).checked=!!opt[sw[i]];
   document.documentElement.classList.toggle('rev',!!opt.rev);
   for(const[i,w,t]of[['wy',W('y'),'Me'],['wt',W('t'),'Them']]){$(i).className=w;$(i).textContent=`${t} (${(w==='y')!==!!opt.rev?'blue':'red'})`}};
