@@ -80,8 +80,8 @@ label.set input:checked{background:#1d5bf0}label.set input:checked::after{left:2
 .node.on .ring,.node.hot .ring,.node:focus-visible .ring{stroke:var(--line)}
 .node text{fill:#fff;font-weight:800;font-size:21px;text-anchor:middle;pointer-events:none}
 .mv{fill:none;stroke:#ffe600;stroke-width:4;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
-.bead{pointer-events:none}.bead circle{fill:#ffe600}.bead text,.node .bead text{fill:#1b1710;font-weight:800;font-size:12px;text-anchor:middle}
-#nums circle{stroke:#1b1710;stroke-width:2.5}#nums .bead text{font-size:15px}
+.bead{pointer-events:none}.bead rect{fill:#ffe600}.bead text,.node .bead text{fill:#1b1710;font-weight:800;font-size:11.5px;text-anchor:middle}
+#nums rect{stroke:#1b1710;stroke-width:2.5}#nums .bead text{font-size:15px}
 .pick .no{background:#ffe600;color:#1b1710;border-radius:50%;width:20px;height:20px;line-height:20px;font-size:13px;font-weight:800;margin-left:-2px;flex:none}
 .node .tag rect{fill:var(--card);stroke:var(--line);stroke-width:3}
 .node .tag text{fill:var(--ink);font-size:14px;font-weight:700}
@@ -92,7 +92,7 @@ label.set input:checked{background:#1d5bf0}label.set input:checked::after{left:2
 </head>
 <body>
 <svg id="board" aria-label="Chopsticks graph">
- <defs><pattern id="dots" width="32" height="32" patternUnits="userSpaceOnUse"><circle cx="16" cy="16" r="2.4" fill="var(--dot)"/></pattern><clipPath id="half"><rect x="-50" y="-50" width="100" height="50"/></clipPath></defs>
+ <defs><pattern id="dots" width="32" height="32" patternUnits="userSpaceOnUse"><circle cx="16" cy="16" r="2.4" fill="var(--dot)"/></pattern></defs>
  <rect width="100%" height="100%" fill="url(#dots)"/>
  <g id="world"><g id="bonds"></g><g id="edges"></g><path id="ghost" d=""/><g id="nodes"></g><g id="nums"></g></g>
 </svg>
@@ -208,7 +208,7 @@ function strays(n){ // arrows into n whose move is not the one n shows
 const tangled=()=>G.n.some(n=>strays(n).length);
 function addTwin(n,w,from){
   let best=-1e9,x=0,y=0;
-  for(let i=0;i<24;i++){const t=i*Math.PI/12,p=[n.x+108*Math.cos(t),n.y+108*Math.sin(t)];let d=150,l=70;
+  for(let i=0;i<24;i++){const t=i*Math.PI/12,p=[n.x+(64+rad(n))*Math.cos(t),n.y+(64+rad(n))*Math.sin(t)];let d=150,l=70;
     for(const o of G.n)if(o!==n)d=Math.min(d,dist(p,[o.x,o.y]));
     for(const e of G.e)for(const q of shape(e))l=Math.min(l,dist(p,q));
     const score=d*2+l*2-(from?dist(p,[from.x,from.y])*.3:0)-Math.abs(Math.sin(t))*8;if(score>best){best=score;[x,y]=p}}
@@ -227,12 +227,33 @@ function moveOf(n){
 function along(e){const a=node(e.a),b=node(e.b);return fits(a.v,b.v,b.m)?b.m:either(a.v,b.v,b.w)||b.m} // the move an arrow stands for
 function number(){ // where a circle leads to several, its moves are 1, 2, 3 and each next circle gets its move's number
   for(const e of G.e)e.no=0;
-  for(const n of G.n){const kids=G.e.filter(e=>e.a===n.id);if(kids.length<2)continue;
-    const list=nextOf(n).map(key),free=new Set(list.map((_,i)=>i+1)),rest=[];let top=list.length;
-    for(const e of kids){const m=along(e),i=m?.k?list.indexOf(key(m)):-1;if(i<0)rest.push(e);else{e.no=i+1;free.delete(i+1)}}
-    for(const e of rest){const[i]=free;e.no=i||++top;free.delete(i)}}}
-const branches=n=>G.e.filter(e=>e.a===n.id).length>1;
-const bead=(x,y,r,t)=>`<g class="bead" transform="translate(${x} ${y})"><circle r="${r}"/><text y="${r*.56}">${t}</text></g>`;
+  for(const n of G.n){n.nos=null;n.r=R;n.pic='';const kids=G.e.filter(e=>e.a===n.id);if(kids.length<2)continue;
+    const list=nextOf(n),free=[];let c=0;
+    n.nos=list.map(m=>{ // one split arrow can stand for several splits, such as 4 0 to 3 1 or to 2 2: each result has its own number
+      const mine=[],seen=new Map();
+      for(const e of kids){const q=along(e);if(e.no||!q?.k||key(q)!==key(m))continue;const v=node(e.b).v+'';if(!seen.has(v)){seen.set(v,++c);mine.push(c)}e.no=seen.get(v)}
+      if(!mine.length){mine.push(++c);free.push(c)}
+      return mine});
+    for(const e of kids)if(!e.no)e.no=free.shift()||++c;
+    if(opt.next&&list.length)roomy(n,list)}}
+function roomy(n,list){ // a bigger circle with a clear spot for every arrow and number: each number leads its arrow
+  let out='',r=61;
+  const own=list.map((m,i)=>({m,nos:n.nos[i]})).filter(q=>q.m.k!=='add').sort((a,b)=>a.nos.length-b.nos.length);
+  list.forEach((m,i)=>{if(m.k!=='add')return;
+    const at=j=>[j&1?1:-1,j<2?-1:1],[a,b]=(opt.yel?[m.t,m.f]:[m.f,m.t]).map(j=>at(H(j))),no=n.nos[i].join(' ');
+    if(a[0]===b[0]){const x=34*a[0],y=a[1];out+=bead(x,y*10.5,7,no)+stroke(x,-y*.5,x,-y*17.5)}
+    else{const[x,y]=a;out+=bead(x*13.5,y*13.5,7,no)+stroke(x*5.5,y*5.5,-x*16.5,-y*16.5)}});
+  let row=0;
+  for(const{m,nos}of own){
+    const side=H(m.f)<2?-1:1,inside=!row&&nos.length===1,y=side*(inside?30:30+17*Math.max(1,row)),w=nos.length*16+25;
+    const flip=m.k!=='swap'&&!!(m.f&1)!==!!opt.yel,[x0,x1]=flip?[w/2-nos.length*16-4,-w/2]:[-w/2+nos.length*16+4,w/2]; // flip = points left
+    nos.forEach((q,i)=>out+=bead(flip?w/2-7-16*(nos.length-1-i):-w/2+7+16*i,y,7,q));
+    out+=stroke(x0,y,x1,y,m.k==='swap');
+    if(!inside)r=Math.max(r,Math.ceil(Math.hypot(Math.abs(y)+7,w/2)+4));
+    row=inside?1:Math.max(1,row)+1}
+  n.r=r;n.pic=out}
+const rad=n=>n.r||R;
+const bead=(x,y,r,t)=>`<g class="bead" transform="translate(${x} ${y})"><rect x="${-Math.max(r,(t+'').length*4+2)}" y="${-r}" width="${2*Math.max(r,(t+'').length*4+2)}" height="${2*r}" rx="${r}"/><text y="${r*.58}">${t}</text></g>`;
 function nextOf(n){ // every different move that leaves this circle
   const out=new Map(),kids=G.e.filter(e=>e.a===n.id);
   if(n.nx)return n.nx;
@@ -254,17 +275,17 @@ function nextHand(n){ // first hand (0 or 2) of whoever moves from this circle
 const HAND=['their left','their right','my left','my right'];
 const hand=i=>HAND[H(i)];
 const tell=m=>!m?'':m.k==='add'?`${hand(m.f)} added to ${hand(m.t)}`:m.k==='split'?`split from ${hand(m.f)} to ${hand(m.t)}`:`exchanged ${hand(m.f)} and ${hand(m.t)}`;
-function inner(m,_,all,no){ // the little arrow between the two numbers
-  if(!m)return'';
-  // a split and an exchange in one circle use the same spot, so the exchange moves toward the middle
-  const Y=m.k==='swap'&&all.some(q=>q.k==='split')?5:22,at=i=>[i&1?20:-20,i<2?-Y:Y],[a,b]=(opt.yel?[m.t,m.f]:[m.f,m.t]).map(i=>at(H(i))),d=dist(a,b),ux=(b[0]-a[0])/d,uy=(b[1]-a[1])/d,g=ux&&uy?14:10,h=m.k==='swap'?5:7;
+function stroke(x0,y0,x1,y1,both){
+  const d=Math.hypot(x1-x0,y1-y0),ux=(x1-x0)/d,uy=(y1-y0)/d,h=both?5:7;
   const head=(x,y,s)=>`M${x-s*ux*h-uy*5.5} ${y-s*uy*h+ux*5.5}L${x} ${y}L${x-s*ux*h+uy*5.5} ${y-s*uy*h-ux*5.5}`;
-  const x0=a[0]+ux*g,y0=a[1]+uy*g,x1=b[0]-ux*g,y1=b[1]-uy*g;
-  const side=Math.sign(a[1]),tag=!no?'':ux&&uy?bead(x0,y0,7.5,no):uy?bead(Math.sign(a[0])*33,0,7.5,no):bead(0,a[1]+(Y===22?11:-12)*side,7.5,no);
-  if(m.k==='swap'&&opt.yel){ // an exchange points both ways, so reversed it points inward
+  if(both&&opt.yel){ // an exchange points both ways, so reversed it points inward
     const cx=(x0+x1)/2,cy=(y0+y1)/2,l=[cx-ux*2.5,cy-uy*2.5],r=[cx+ux*2.5,cy+uy*2.5];
-    return `<path class="mv" d="M${x0-ux*2} ${y0-uy*2}L${l[0]} ${l[1]}${head(...l,1)}M${x1+ux*2} ${y1+uy*2}L${r[0]} ${r[1]}${head(...r,-1)}"/>`+tag}
-  return `<path class="mv" d="M${x0} ${y0}L${x1} ${y1}${head(x1,y1,1)}${m.k==='swap'?head(x0,y0,-1):''}"/>`+tag}
+    return `<path class="mv" d="M${x0-ux*2} ${y0-uy*2}L${l[0]} ${l[1]}${head(...l,1)}M${x1+ux*2} ${y1+uy*2}L${r[0]} ${r[1]}${head(...r,-1)}"/>`}
+  return `<path class="mv" d="M${x0} ${y0}L${x1} ${y1}${head(x1,y1,1)}${both?head(x0,y0,-1):''}"/>`}
+function inner(m){ // the little arrow between the two numbers
+  if(!m)return'';
+  const at=i=>[i&1?20:-20,i<2?-22:22],[a,b]=(opt.yel?[m.t,m.f]:[m.f,m.t]).map(i=>at(H(i))),d=dist(a,b),ux=(b[0]-a[0])/d,uy=(b[1]-a[1])/d,g=ux&&uy?14:10;
+  return stroke(a[0]+ux*g,a[1]+uy*g,b[0]-ux*g,b[1]-uy*g,m.k==='swap')}
 
 // Anything loaded from storage goes through here, so bad data can't break the page.
 function clean(g){
@@ -322,9 +343,9 @@ function leave(p,c,r){ // drop the bit of the line that sits inside a circle
 const line=p=>p.length?'M'+p.map(q=>q[0].toFixed(1)+' '+q[1].toFixed(1)).join('L'):'';
 function arrow(e){
   const a=node(e.a),b=node(e.b);
-  let p=leave(e.pts=shape(e),[a.x,a.y],R+5);
-  p=leave(p.reverse(),[b.x,b.y],R+7).reverse();
-  e.tip=p.length?p[p.length-1]:[a.x,a.y];
+  let p=leave(e.pts=shape(e),[a.x,a.y],rad(a)+5);
+  p=leave(p.reverse(),[b.x,b.y],rad(b)+7).reverse();
+  e.tip=p.length?p[p.length-1]:[a.x,a.y];e.from=p[0]||[b.x,b.y];
   let L=len(p);if(p.length<2||L<6)return{l:'',h:'',hit:''};
   if(opt.small){const w=Math.min(L*.7,Math.max(30,Math.min(52,L*.4)));p=sub(p,(L-w)/2,(L+w)/2);L=len(p)}
   if(opt.back)p.reverse(); // only the look changes: a is still the earlier move
@@ -341,8 +362,8 @@ function render(){
   $('nums').innerHTML=G.e.map(e=>e.no?bead(0,0,11,e.no):'<g/>').join('');
   $('edges').innerHTML=G.e.map((e,i)=>`<g class="edge${sel?.t==='e'&&sel.i===i?' on':''}" data-e="${i}" tabindex="0" role="button" aria-label="Arrow"><path class="hit"/><path class="l"/><path class="h"/></g>`).join('');
   $('bonds').innerHTML=G.b.map(()=>'<path/>').join('');
-  $('nodes').innerHTML=G.n.map(n=>{const c=n.w==='y'?'var(--you)':'var(--them)',v=[0,1,2,3].map(i=>n.v[H(i)]),end=E(n.e),ms=shown(n);
-    return `<g class="node${sel?.t==='n'&&sel.id===n.id?' on':''}" data-n="${n.id}" tabindex="0" role="button" aria-label="After ${who(n)} move: them ${v[0]} and ${v[1]}, me ${v[2]} and ${v[3]}${ms.length?(opt.next?', next: ':', ')+ms.map((m,i)=>(opt.next&&branches(n)?`${i+1}, `:'')+tell(m)).join(' or '):''}${end?', I '+end:''}"><g class="jelly"><circle class="ring" r="${R+8}"/><circle class="disc" r="${R}" fill="${c}"/><circle r="${R-2}" clip-path="url(#half)" fill="#000" opacity=".22"/><path d="M0-36V36M-40 0H40" stroke="#fff" stroke-opacity=".3" stroke-width="2"/><text x="-20" y="-14.5">${v[0]}</text><text x="20" y="-14.5">${v[1]}</text><text x="-20" y="29.5">${v[2]}</text><text x="20" y="29.5">${v[3]}</text>${ms.map((m,i)=>inner(m,i,ms,opt.next&&branches(n)?i+1:0)).join('')}</g>${end?`<g class="tag"><rect x="-34" y="${R-6}" width="68" height="26" rx="13"/><text y="${R+12}">I ${end}</text></g>`:''}</g>`}).join('');
+  $('nodes').innerHTML=G.n.map(n=>{const c=n.w==='y'?'var(--you)':'var(--them)',r=rad(n),dx=n.pic?34:20,dy=n.pic?30:22,v=[0,1,2,3].map(i=>n.v[H(i)]),end=E(n.e),ms=shown(n);
+    return `<g class="node${sel?.t==='n'&&sel.id===n.id?' on':''}" data-n="${n.id}" tabindex="0" role="button" aria-label="After ${who(n)} move: them ${v[0]} and ${v[1]}, me ${v[2]} and ${v[3]}${ms.length?(opt.next?', next: ':', ')+ms.map((m,i)=>(opt.next&&n.nos?.[i]?n.nos[i].join(' and ')+', ':'')+tell(m)).join(' or '):''}${end?', I '+end:''}"><g class="jelly"><circle class="ring" r="${r+8}"/><circle class="disc" r="${r}" fill="${c}"/><path d="M${2-r} 0A${r-2} ${r-2} 0 0 1 ${r-2} 0Z" fill="#000" opacity=".22"/><path d="M0 ${8-r}V${r-8}M${4-r} 0H${r-4}" stroke="#fff" stroke-opacity=".3" stroke-width="2"/>${v.map((q,i)=>`<text class="num" x="${i&1?dx:-dx}" y="${(i<2?-dy:dy)+7.5}">${q}</text>`).join('')}${n.pic||ms.map(inner).join('')}</g>${end?`<g class="tag"><rect x="-34" y="${r-6}" width="68" height="26" rx="13"/><text y="${r+12}">I ${end}</text></g>`:''}</g>`}).join('');
   if(fk)document.querySelector(fk)?.focus({preventScroll:true});
   $('undo').disabled=!undo.length;$('redo').disabled=!redo.length;
   $('tDraw').setAttribute('aria-pressed',tool==='draw');$('tMove').setAttribute('aria-pressed',tool==='move');
@@ -355,18 +376,28 @@ function place(){
   $('dots').setAttribute('patternTransform',`translate(${view.x} ${view.y}) scale(${view.k})`);
   const es=$('edges').children,ns=$('nodes').children;
   G.b.forEach(([a,b],i)=>{const p=node(a),q=node(b);$('bonds').children[i].setAttribute('d',line([[p.x,p.y],[q.x,q.y]]))});
-  G.e.forEach((e,i)=>{const s=arrow(e),c=es[i].children;c[0].setAttribute('d',s.hit);c[1].setAttribute('d',s.l);c[2].setAttribute('d',s.h);
-    // the number sits on the next circle's edge, just beside the arrow that comes in
-    if(e.no){const b=node(e.b),t=Math.atan2(e.tip[1]-b.y,e.tip[0]-b.x)+.62;$('nums').children[i].setAttribute('transform',`translate(${(b.x+(R+9)*Math.cos(t)).toFixed(1)} ${(b.y+(R+9)*Math.sin(t)).toFixed(1)})`)}});
+  G.e.forEach((e,i)=>{const s=arrow(e),c=es[i].children;c[0].setAttribute('d',s.hit);c[1].setAttribute('d',s.l);c[2].setAttribute('d',s.h);});
+  badges();
   G.n.forEach((n,i)=>{ns[i].setAttribute('transform',`translate(${n.x.toFixed(1)} ${n.y.toFixed(1)})`);
     const v=vel.get(n.id),s=v&&opt.wob&&!calm?Math.min(.22,Math.hypot(v[0],v[1])*.03):0;
     if(s>.004){const g=Math.atan2(v[1],v[0])*180/Math.PI;ns[i].firstChild.setAttribute('transform',`rotate(${g}) scale(${1+s} ${1-s}) rotate(${-g})`)}
     else ns[i].firstChild.removeAttribute('transform')});
 }
+function badges(){ // each number sits on its circle's edge beside the arrow coming in, clear of everything else there
+  const used=new Map();
+  G.e.forEach((e,i)=>{if(!e.no)return;
+    const b=node(e.b),r=rad(b),t0=Math.atan2(e.tip[1]-b.y,e.tip[0]-b.x);
+    if(!used.has(b)){const l=[];for(const q of G.e){if(q.b===b.id)l.push(q.tip);if(q.a===b.id)l.push(q.from)}
+      if(b.e)for(const x of[-28,0,28])l.push([b.x+x,b.y+r+7]);
+      for(const id of twins(b.id))if(bonded(id,b.id)){const o=node(id),t=Math.atan2(o.y-b.y,o.x-b.x);l.push([b.x+r*Math.cos(t),b.y+r*Math.sin(t)])}
+      used.set(b,l)}
+    const l=used.get(b);let best=-1,p;
+    for(const t of[.62,-.62,.9,-.9,1.25,-1.25,1.6,-1.6]){const k=t*53/(r+9),q=[b.x+(r+9)*Math.cos(t0+k),b.y+(r+9)*Math.sin(t0+k)],d=Math.min(27,...l.map(z=>dist(z,q)));if(d>best+.01){best=d;p=q}}
+    l.push(p);$('nums').children[i].setAttribute('transform',`translate(${p[0].toFixed(1)} ${p[1].toFixed(1)})`)})}
 const vel=new Map();
 function fit(){
   if(!G.n.length){view={x:innerWidth/2,y:innerHeight/2,k:1};return place()}
-  const xs=G.n.map(n=>n.x),ys=G.n.map(n=>n.y),x0=Math.min(...xs)-60,x1=Math.max(...xs)+60,y0=Math.min(...ys)-56,y1=Math.max(...ys)+70;
+  const x0=Math.min(...G.n.map(n=>n.x-rad(n)))-20,x1=Math.max(...G.n.map(n=>n.x+rad(n)))+20,y0=Math.min(...G.n.map(n=>n.y-rad(n)))-16,y1=Math.max(...G.n.map(n=>n.y+rad(n)))+28;
   const top=G.ex?112:72,H=svg.clientHeight-top-76,W=svg.clientWidth;
   const k=Math.max(.15,Math.min(1.35,W/(x1-x0),H/(y1-y0)));
   view={k,x:W/2-k*(x0+x1)/2,y:top+H/2-k*(y0+y1)/2};place()}
@@ -379,11 +410,11 @@ function wake(){if(!opt.wob)return;quiet=frames=0;raf||=requestAnimationFrame(ti
 function tick(){
   raf=0;if(!opt.wob)return;
   const F=new Map(G.n.map(n=>[n.id,[0,0]])),push=(id,x,y)=>{const f=F.get(id);f[0]+=x;f[1]+=y};
-  for(const e of G.e){const a=node(e.a),b=node(e.b),dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy)||1,f=(d-150)*(d>150?.012:.04)/d;push(e.a,dx*f,dy*f);push(e.b,-dx*f,-dy*f)}
-  for(const[i,j]of G.b){const a=node(i),b=node(j),dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy)||1,f=(d-108)*.14/d;push(i,dx*f,dy*f);push(j,-dx*f,-dy*f)}
-  G.n.forEach((a,i)=>{for(let j=i+1;j<G.n.length;j++){const b=G.n[j];let dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy);if(d<1){dx=1;dy=j%2-.5;d=1}if(d<132&&!bonded(a.id,b.id)){const f=(132-d)*.05/d;push(a.id,-dx*f,-dy*f);push(b.id,dx*f,dy*f)}}
-    for(const e of G.e){if(e.a===a.id||e.b===a.id||!e.pts)continue;let m=R+24,q=null;for(const p of e.pts){const d=Math.hypot(a.x-p[0],a.y-p[1]);if(d<m){m=d;q=p}}
-      if(q){const d=m||1,f=(R+24-m)*.06/d,x=(a.x-q[0]||.5)*f,y=(a.y-q[1])*f;push(a.id,x,y);push(e.a,-x/2,-y/2);push(e.b,-x/2,-y/2)}}});
+  for(const e of G.e){const a=node(e.a),b=node(e.b),dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy)||1,L=62+rad(a)+rad(b),f=(d-L)*(d>L?.012:.04)/d;push(e.a,dx*f,dy*f);push(e.b,-dx*f,-dy*f)}
+  for(const[i,j]of G.b){const a=node(i),b=node(j),dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy)||1,f=(d-20-rad(a)-rad(b))*.14/d;push(i,dx*f,dy*f);push(j,-dx*f,-dy*f)}
+  G.n.forEach((a,i)=>{for(let j=i+1;j<G.n.length;j++){const b=G.n[j];let dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy);if(d<1){dx=1;dy=j%2-.5;d=1}const L=44+rad(a)+rad(b);if(d<L&&!bonded(a.id,b.id)){const f=(L-d)*.05/d;push(a.id,-dx*f,-dy*f);push(b.id,dx*f,dy*f)}}
+    for(const e of G.e){if(e.a===a.id||e.b===a.id||!e.pts)continue;let m=rad(a)+24,q=null;for(const p of e.pts){const d=Math.hypot(a.x-p[0],a.y-p[1]);if(d<m){m=d;q=p}}
+      if(q){const d=m||1,f=(rad(a)+24-m)*.06/d,x=(a.x-q[0]||.5)*f,y=(a.y-q[1])*f;push(a.id,x,y);push(e.a,-x/2,-y/2);push(e.b,-x/2,-y/2)}}});
   let top=0;
   for(const n of G.n){const v=vel.get(n.id)||[0,0],f=F.get(n.id);
     if(held===n.id){v[0]*=.8;v[1]*=.8}
@@ -396,7 +427,7 @@ function tick(){
 
 /* ---------- touch and mouse ---------- */
 const ptr=new Map();let act=null,pinch=null;
-const near=(p,not)=>{let m=R+22,h=null;for(const n of G.n){const d=dist(p,[n.x,n.y]);if(n.id!==not&&d<m){m=d;h=n}}return h};
+const near=(p,not)=>{let m=22,h=null;for(const n of G.n){const d=dist(p,[n.x,n.y])-rad(n);if(n.id!==not&&d<m){m=d;h=n}}return h};
 const hot=id=>document.querySelectorAll('.node').forEach(g=>g.classList.toggle('hot',+g.dataset.n===id));
 function grab(){act.kind='move';act.before=snap();held=act.id;hot(act.id);wake()}
 function drop(){clearTimeout(act?.timer);$('ghost').setAttribute('d','');hot(null);held=null;act=null}
@@ -448,7 +479,7 @@ function connect(a,b,pts){
   if(twins(a).includes(b))return;
   const A=node(a),B=node(b),dx=B.x-A.x,dy=B.y-A.y,D=dx*dx+dy*dy||1;
   // keep only what was drawn between the two circles
-  let i=0,j=pts.length;while(i<j&&dist(pts[i],[A.x,A.y])<R)i++;while(j>i&&dist(pts[j-1],[B.x,B.y])<R)j--;
+  let i=0,j=pts.length;while(i<j&&dist(pts[i],[A.x,A.y])<rad(A))i++;while(j>i&&dist(pts[j-1],[B.x,B.y])<rad(B))j--;
   const p=thin(pts.slice(i,j),1.2).slice(0,200).map(([x,y])=>{x-=A.x;y-=A.y;return[+((x*dx+y*dy)/D).toFixed(4),+((y*dx-x*dy)/D).toFixed(4)]});
   change(()=>{
     // players take turns, so a circle's first incoming arrow gives it the other colour
@@ -496,8 +527,8 @@ function editor(){const n=node(sel.id);if(!n)return;
   const max=room(n);$('many').hidden=max<2;$('many').textContent=`This goes to ${max} circles, so you can pick ${max}.`;
   const on=picked(n).map(key);
   for(const id of PICKS){const m=pickMove(n,id),b=$(id),side=m.k!=='add',y=H(m.f)<2?-22:22;
-    const pic=`<svg viewBox="${side?`-14 ${y-9} 28 18`:`${(m.f&1)===(m.t&1)?(m.f&1?0:-40):-20} -20 40 40`}" aria-hidden="true">${inner(m,0,[])}</svg>`;
-    const at=on.indexOf(key(m));b.innerHTML=(side?'L'+pic+'R':pic)+(max>1&&at>=0?`<span class="no">${at+1}</span>`:'');b.classList.toggle('side',side);
+    const pic=`<svg viewBox="${side?`-14 ${y-9} 28 18`:`${(m.f&1)===(m.t&1)?(m.f&1?0:-40):-20} -20 40 40`}" aria-hidden="true">${inner(m)}</svg>`;
+    const at=on.indexOf(key(m));b.innerHTML=(side?'L'+pic+'R':pic)+(max>1&&at>=0?n.nos[at].map(q=>`<span class="no">${q}</span>`).join(''):'');b.classList.toggle('side',side);
     b.setAttribute('aria-label',tell(m));b.setAttribute('aria-pressed',on.includes(key(m)))}}
 const edit=f=>change(()=>{const n=node(sel.id);f(n);sync(n)});
 for(let i=0;i<4;i++)for(const[k,d]of[['m',4],['p',1]])$(k+i).onclick=()=>edit(n=>{
