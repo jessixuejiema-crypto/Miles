@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Chopsticks graph</title>
-<meta name="claude:search" content="A graphing tool for Chopsticks, the finger-counting hand game. Each position is a blue or red circle holding a 2x2 grid of finger counts and a small arrow showing the move made, and two different moves into one position become twin circles joined by a line; you swipe between circles to draw arrows, mark wins and losses, and save with a four-letter code. Bold yellow canvas with a game tree on it. Also called a chopsticks game tree, move map or state diagram maker.">
+<meta name="claude:search" content="A graphing tool for Chopsticks, the finger-counting hand game. Each position is a blue or red circle holding a 2x2 grid of finger counts and a small arrow showing the move made, and two different moves into one position become twin circles joined by a line; you swipe between circles to draw arrows, mark wins and losses, and save with a four-letter code. It can also map all 1,250 positions and generate an always-win strategy graph. Bold yellow canvas with a game tree on it. Also called a chopsticks game tree, move map or state diagram maker.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;700;800&display=swap">
 <style>
@@ -23,7 +23,7 @@ button svg{display:block;margin:auto;width:22px;height:22px;fill:none;stroke:cur
 .main{background:var(--btn);color:var(--onbtn);font-weight:700}
 header,footer{position:absolute;left:0;right:0;display:flex;gap:8px;align-items:center;padding:12px 16px;pointer-events:none}
 header>*,footer>*{pointer-events:auto}
-header{top:0}footer{bottom:0;justify-content:center}
+header{top:0}footer{bottom:0;justify-content:center;flex-wrap:wrap}.gen{display:flex;gap:8px}
 h1{font-size:20px;line-height:1.05;font-weight:800;margin:0;flex:1;pointer-events:none}
 header button{padding:0 11px}
 .seg{display:flex;background:var(--card);border-radius:14px}
@@ -69,6 +69,11 @@ label.set input:checked{background:#1d5bf0}label.set input:checked::after{left:2
 #msg{min-height:1.4em;margin-top:12px;font-weight:700}
 @media(max-width:359px){h1{font-size:15px}header,footer{gap:5px;padding-inline:10px}footer button{padding:0 9px;white-space:nowrap}}
 @media(min-width:720px){.panel{left:auto;right:16px;bottom:16px;width:340px;border-radius:22px;max-height:calc(100% - 92px)}h1{font-size:26px}}
+#verdict{font-weight:700;margin:0}.stick{position:sticky;bottom:-16px;margin:8px -16px -16px;padding:10px 16px 16px;background:var(--card);border-top:2px solid var(--soft)}.stick .row{margin-top:8px}.panel label.set{gap:14px}#whands{--c:#6b4a00}
+#big{position:absolute;inset:0;background:var(--bg);z-index:5}#map{position:absolute;inset:0;width:100%;height:100%;touch-action:none;outline-offset:-4px}
+.bigtop,.bigbot{position:absolute;left:0;right:0;display:flex;gap:8px;align-items:center;padding:12px 16px;pointer-events:none}.bigtop{top:0}.bigbot{bottom:0;flex-wrap:wrap;background:var(--card)}
+.bigtop>button,.bigbot>input{pointer-events:auto}.bigtop h2{background:var(--bg);border-radius:10px;padding:4px 0}
+.bigbot input{width:92px;height:44px;border:2px solid var(--ink);border-radius:12px;background:transparent;text-align:center;font-weight:700}#bigInfo{flex:1 1 220px;font-size:15px}
 /* graph */
 .edge .l{fill:none;stroke:var(--line);stroke-width:4;stroke-linecap:round;stroke-linejoin:round}
 .edge .h{fill:var(--line);stroke:var(--line);stroke-width:3;stroke-linejoin:round}
@@ -108,6 +113,7 @@ label.set input:checked{background:#1d5bf0}label.set input:checked::after{left:2
  <div class="seg" role="group" aria-label="What swiping a circle does"><button id="tDraw">Arrow</button><button id="tMove">Move</button></div>
  <button id="add" class="main">Add move</button>
  <button id="fit" aria-label="Show the whole graph"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
+ <div class="gen"><button id="allBtn">All moves</button><button id="winBtn">Always win</button></div>
 </footer>
 
 <section class="panel" id="pNode" hidden aria-label="Edit move">
@@ -132,6 +138,25 @@ label.set input:checked{background:#1d5bf0}label.set input:checked::after{left:2
  <div class="top"><h2>Arrow</h2><button data-close>Done</button></div>
  <div class="row"><button id="flip">Flip direction</button><button id="delEdge">Delete arrow</button></div>
 </section>
+<section class="panel" id="pWin" hidden aria-label="Always win">
+ <div class="top"><h2>Always win</h2><button data-close>Done</button></div>
+ <p>Makes a graph with your winning move for everything your opponent can do.</p>
+ <h3>Starting fingers</h3>
+ <div class="hands" id="whands"></div>
+ <h3>Who goes first?</h3>
+ <div class="seg"><button id="fMe">Me</button><button id="fThem">Them</button></div>
+ <h3>Rules</h3>
+ <label class="set"><span>Splits</span><input type="checkbox" role="switch" id="wSpl"></label>
+ <label class="set"><span>Exchanges</span><input type="checkbox" role="switch" id="wExc"></label>
+ <label class="set"><span>Over 5 starts again<small>6 fingers count as 1 instead of out.</small></span><input type="checkbox" role="switch" id="wRol"></label>
+ <div class="stick"><p id="verdict" role="status"></p>
+ <div class="row"><button id="findWin">Find a start</button><button id="makeWin" class="main">Make graph</button></div></div>
+</section>
+<section id="big" hidden aria-label="All moves">
+ <canvas id="map" tabindex="0" aria-label="Map of every position and move"></canvas>
+ <div class="bigtop"><h2 id="bigTitle"></h2><button id="bigFit" aria-label="Show everything"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button><button id="bigBack" class="main">Back</button></div>
+ <div class="bigbot"><label for="find">Find</label><input id="find" inputmode="numeric" maxlength="4" placeholder="1111" autocomplete="off"><span id="bigInfo" role="status"></span></div>
+</section>
 <section class="panel" id="pSet" hidden aria-label="Settings">
  <div class="top"><h2>Settings</h2><button data-close>Done</button></div>
  <label class="set"><span>Wobbly circles<small>Arrows pull circles together. Circles push away when they get too close.</small></span><input type="checkbox" role="switch" id="sWob"></label>
@@ -143,6 +168,7 @@ label.set input:checked{background:#1d5bf0}label.set input:checked::after{left:2
  <label class="set"><span>Show next move<small>The yellow arrow shows the move about to be made, not the one just made.</small></span><input type="checkbox" role="switch" id="sNext"></label>
  <label class="set"><span>Labels<small>Small numbers match each move to its next circle when one circle leads to several.</small></span><input type="checkbox" role="switch" id="sLab"></label>
  <label class="set"><span>Smaller circles<small>Bigger circles with several moves shrink to normal size.</small></span><input type="checkbox" role="switch" id="sCir"></label>
+ <label class="set"><span>Over 5 starts again<small>For All moves and Always win: 6 fingers count as 1 instead of out.</small></span><input type="checkbox" role="switch" id="sRol"></label>
  <label class="set"><span>Reverse colors<small>Blue circles turn red and red circles turn blue.</small></span><input type="checkbox" role="switch" id="sRev"></label>
  <label class="set"><span>Reverse names<small>Circles keep their colors, but you and your opponent trade places.</small></span><input type="checkbox" role="switch" id="sNam"></label>
  <div class="row"><button id="clear">Clear the graph</button></div>
@@ -170,7 +196,7 @@ const store={get(k){try{return JSON.parse(localStorage.getItem(k))}catch{return 
    edge: p = the drawn line, stored relative to the a->b direction so it follows its circles
    bond: [id, id] = twins: one position reached by different moves, held together by a plain line */
 let G={n:[],e:[],b:[],code:'',ex:false};
-let opt={wob:false,small:false,straight:false,curve:false,next:false,rev:false,nam:false,back:false,yel:false,lab:true,cir:false,...store.get('chop.settings')};
+let opt={wob:false,small:false,straight:false,curve:false,next:false,rev:false,nam:false,back:false,yel:false,lab:true,cir:false,roll:false,spl:true,exc:false,...store.get('chop.settings')};
 // "Reverse names" changes only what is shown. These swap between stored and shown values, both ways.
 const H=i=>opt.nam?i^2:i, W=w=>opt.nam?(w==='y'?'t':'y'):w, E=e=>opt.nam&&e?(e==='win'?'lose':'win'):e;
 let view={x:0,y:0,k:1}, tool='draw', sel=null, undo=[], redo=[], dirty=false;
@@ -201,7 +227,7 @@ const bonded=(a,b)=>G.b.some(q=>q[0]===a&&q[1]===b||q[0]===b&&q[1]===a);
 const flipW=w=>w==='y'?'t':'y', key=m=>m.k+m.f+m.t;
 function sync(n){for(const i of twins(n.id))if(i!==n.id){const o=node(i);o.v=[...n.v];o.e=n.e;o.auto=n.auto}}
 function strays(n){ // arrows into n whose move is not the one n shows
-  if(opt.next)return[]; // each move shows on the circle it starts from, so merging is fine
+  if(opt.next||G.gen)return[]; // each move shows on the circle it starts from, so merging is fine
   const inc=G.e.filter(e=>e.b===n.id);if(inc.length<2||n.m&&!n.m.k)return[];
   const all=[];
   for(const e of inc){const a=node(e.a);w=flipW(a.w),m=either(a.v,n.v,w);if(m)all.push({e,w,m,k:key(m)})}
@@ -224,6 +250,7 @@ function untangle(){ // give each different move its own twin circle
     G.e=G.e.filter(q=>q===e||q.a!==e.a||q.b!==o.id);e.b=o.id;delete e.c}}
 function moveOf(n){
   if(n.m)return n.m.k?n.m:null;
+  if(G.gen){const all=G.e.filter(e=>e.b===n.id).map(e=>either(node(e.a).v,n.v,n.w)).filter(Boolean);if(all.some(m=>key(m)!==key(all[0])))return null}
   for(const e of G.e)if(e.b===n.id){const m=either(node(e.a).v,n.v,n.w);if(m)return m}
   return null}
 function along(e){const a=node(e.a),b=node(e.b);return fits(a.v,b.v,b.m)?b.m:either(a.v,b.v,b.w)||b.m} // the move an arrow stands for
@@ -298,7 +325,7 @@ function clean(g){
   // an older save kept one picked move and worked out the rest
   for(const a of Array.isArray(g?.n)?g.n:[])if(a.nx?.k){const o=n.find(q=>q.id===(num(a.id)|0));for(const q of e)if(q.a===o.id)also(o,n.find(c=>c.id===q.b))}
   const b=(Array.isArray(g?.b)?g.b:[]).slice(0,2000).filter(q=>Array.isArray(q)&&q[0]!==q[1]&&ids.has(q[0])&&ids.has(q[1])).map(q=>[q[0],q[1]]);
-  return {n,e,b,code:/^[A-Z]{4}$/.test(g?.code)?g.code:'',ex:!!g?.ex};
+  return {n,e,b,gen:!!g?.gen,code:/^[A-Z]{4}$/.test(g?.code)?g.code:'',ex:!!g?.ex};
 }
 const snap=()=>JSON.stringify(G);
 const keep=()=>store.set('chop.draft',G);
@@ -374,9 +401,12 @@ function render(){
   $('noteText').textContent=G.ex?'This is an example game.':!G.n.length?'Press Add move to plot your first circle.':G.n.length>1&&!G.e.length?'Swipe from one circle to another to add an arrow.':'';
   place();if(sel?.t==='n')editor();
 }
-function place(){
+function look(){
   $('world').setAttribute('transform',`translate(${view.x} ${view.y}) scale(${view.k})`);
   $('dots').setAttribute('patternTransform',`translate(${view.x} ${view.y}) scale(${view.k})`);
+}
+function place(){
+  look();
   const es=$('edges').children,ns=$('nodes').children;
   G.b.forEach(([a,b],i)=>{const p=node(a),q=node(b);$('bonds').children[i].setAttribute('d',line([[p.x,p.y],[q.x,q.y]]))});
   G.e.forEach((e,i)=>{const s=arrow(e),c=es[i].children;c[0].setAttribute('d',s.hit);c[1].setAttribute('d',s.l);c[2].setAttribute('d',s.h);});
@@ -399,13 +429,13 @@ function badges(){ // each number sits on its circle's edge beside the arrow com
     l.push(p);$('nums').children[i].setAttribute('transform',`translate(${p[0].toFixed(1)} ${p[1].toFixed(1)})`)})}
 const vel=new Map();
 function fit(){
-  if(!G.n.length){view={x:innerWidth/2,y:innerHeight/2,k:1};return place()}
+  if(!G.n.length){view={x:innerWidth/2,y:innerHeight/2,k:1};return look()}
   const x0=Math.min(...G.n.map(n=>n.x-rad(n)))-20,x1=Math.max(...G.n.map(n=>n.x+rad(n)))+20,y0=Math.min(...G.n.map(n=>n.y-rad(n)))-16,y1=Math.max(...G.n.map(n=>n.y+rad(n)))+28;
-  const top=G.ex?112:72,H=svg.clientHeight-top-76,W=svg.clientWidth;
-  const k=Math.max(.15,Math.min(1.35,W/(x1-x0),H/(y1-y0)));
-  view={k,x:W/2-k*(x0+x1)/2,y:top+H/2-k*(y0+y1)/2};place()}
+  const top=G.ex?112:72,H=svg.clientHeight-top-document.querySelector('footer').offsetHeight-8,W=svg.clientWidth;
+  const k=Math.max(.04,Math.min(1.35,W/(x1-x0),H/(y1-y0)));
+  view={k,x:W/2-k*(x0+x1)/2,y:top+H/2-k*(y0+y1)/2};look()}
 const world=(x,y)=>[(x-view.x)/view.k,(y-view.y)/view.k];
-function zoom(cx,cy,f){const k=Math.min(3,Math.max(.15,view.k*f)),q=k/view.k;view={k,x:cx-(cx-view.x)*q,y:cy-(cy-view.y)*q};place()}
+function zoom(cx,cy,f){const k=Math.min(3,Math.max(.04,view.k*f)),q=k/view.k;view={k,x:cx-(cx-view.x)*q,y:cy-(cy-view.y)*q};look()}
 
 /* ---------- wobbly circles ---------- */
 let raf=0,quiet=0,frames=0,held=null;
@@ -451,7 +481,7 @@ svg.addEventListener('pointermove',ev=>{
   if(pinch&&ptr.size===2){const[a,b]=[...ptr.values()],d=dist(a,b),c=mix(a,b,.5);view.x+=c[0]-pinch.c[0];view.y+=c[1]-pinch.c[1];zoom(c[0],c[1],d/(pinch.d||1));pinch={d,c};return}
   if(!act||act.pid!==ev.pointerId)return;
   if(act.kind==='tap'&&dist(p,act.start)>8){clearTimeout(act.timer);if(act.id===undefined)act.kind='pan';else if(tool==='move')grab();else act.kind='draw'}
-  if(act.kind==='pan'){view.x+=p[0]-act.last[0];view.y+=p[1]-act.last[1];place()}
+  if(act.kind==='pan'){view.x+=p[0]-act.last[0];view.y+=p[1]-act.last[1];look()}
   if(act.kind==='move'){const n=node(act.id),x=(p[0]-act.last[0])/view.k,y=(p[1]-act.last[1])/view.k;
     for(const i of opt.wob?[n.id]:twins(n.id)){const o=node(i);o.x+=x;o.y+=y}const v=vel.get(n.id)||[0,0];vel.set(n.id,[v[0]*.6+x*.4,v[1]*.6+y*.4]);if(opt.wob)wake();else place()}
   if(act.kind==='draw'){for(const q of ev.getCoalescedEvents?.()||[]){act.pts.push(world(q.clientX,q.clientY))}act.pts.push(world(...p));$('ghost').setAttribute('d',line(act.pts));hot(near(world(...p),act.id)?.id)}
@@ -490,7 +520,7 @@ function connect(a,b,pts){
     G.e=G.e.filter(e=>e.a!==a||e.b!==b);G.e.push({a,b,p});if(A.nx?.length)also(A,B);untangle()})}
 
 /* ---------- panels ---------- */
-const panels=['pNode','pEdge','pSet','pSave'];
+const panels=['pWin','pNode','pEdge','pSet','pSave'];
 let home=null,moved=null; // the view to go back to once the editor closes
 const still=()=>moved&&['x','y','k'].every(i=>view[i]===moved[i]);
 function show(id){if(id!=='pNode'&&home){if(still())view=home;home=moved=null}panels.forEach(p=>$(p).hidden=p!==id)}
@@ -499,6 +529,7 @@ function close(){leaveEditor();const id=sel?.t==='n'?sel.id:null,had=panels.some
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=close);
 addEventListener('keydown',e=>{
   const typing=e.target.tagName==='INPUT'&&e.target.type!=='checkbox';
+  if(!$('big').hidden){if(e.key==='Escape')$('bigBack').click();return}
   if(e.key==='Escape')close();
   else if(!typing&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();e.shiftKey?travel(redo,undo):travel(undo,redo)}
   else if(!typing&&(e.key==='Delete'||e.key==='Backspace')&&sel){e.preventDefault();$(sel.t==='n'?'delNode':'delEdge').click()}});
@@ -506,7 +537,7 @@ function openNode(id){if(sel?.id!==id)leaveEditor();sel={t:'n',id};if(!home||!st
   // slide the circle clear of the panel
   const n=node(id),r=$('pNode').getBoundingClientRect(),side=r.left>60,x=view.x+n.x*view.k,y=view.y+n.y*view.k,m=66*Math.max(1,view.k);
   const maxX=side?r.left-m:innerWidth-m,maxY=side?innerHeight-90:r.top-m;
-  view.x+=Math.min(0,maxX-x)+Math.max(0,m-x);view.y+=Math.min(0,maxY-y)+Math.max(0,Math.min(64+m,maxY)-y);moved={...view};place()}
+  view.x+=Math.min(0,maxX-x)+Math.max(0,m-x);view.y+=Math.min(0,maxY-y)+Math.max(0,Math.min(64+m,maxY)-y);moved={...view};look()}
 function openEdge(i){sel={t:'e',i};show('pEdge');render()}
 $('hands').innerHTML=['Their left','Their right','My left','My right'].map((t,i)=>`<div class="hand${i<2?' up':''}">${t}<div><button id="m${i}" aria-label="${t}: one less">−</button><b id="v${i}"></b><button id="p${i}" aria-label="${t}: one more">+</button></div></div>`).join('');
 // The move picker. Rows are their hands and columns are mine; a circle that leads to several others can have several moves.
@@ -558,17 +589,166 @@ $('add').onclick=()=>{
 $('undo').onclick=()=>travel(undo,redo);$('redo').onclick=()=>travel(redo,undo);
 $('tDraw').onclick=()=>{tool='draw';render()};$('tMove').onclick=()=>{tool='move';render()};
 $('fit').onclick=fit;
-const blank=()=>{sel=null;show();change(()=>{G.n=[];G.e=[];G.b=[];G.code=''});fit()};
+const blank=()=>{sel=null;show();change(()=>{G.n=[];G.e=[];G.b=[];G.gen=false;G.code=''});fit()};
 $('own').onclick=blank;$('clear').onclick=blank;
 $('setBtn').onclick=()=>{leaveEditor();sel=null;show('pSet');render()};
-const sw={sWob:'wob',sSmall:'small',sStraight:'straight',sCurve:'curve',sNext:'next',sRev:'rev',sNam:'nam',sBack:'back',sYel:'yel',sLab:'lab',sCir:'cir'};
+const sw={sWob:'wob',sSmall:'small',sStraight:'straight',sCurve:'curve',sNext:'next',sRev:'rev',sNam:'nam',sBack:'back',sYel:'yel',sLab:'lab',sCir:'cir',sRol:'roll',wRol:'roll',wSpl:'spl',wExc:'exc'};
 const syncSet=()=>{for(const i in sw)$(i).checked=!!opt[sw[i]];
   document.documentElement.classList.toggle('rev',!!opt.rev);
   for(const[i,w,t]of[['wy',W('y'),'Me'],['wt',W('t'),'Them']]){$(i).className=w;$(i).textContent=`${t} (${(w==='y')!==!!opt.rev?'blue':'red'})`}};
 for(const i in sw)$(i).onchange=()=>{const k=sw[i];opt[k]=$(i).checked;
   if(opt[k]&&k==='straight')opt.curve=false;if(opt[k]&&k==='curve')opt.straight=false;
   if(k==='wob'){vel.clear();if(opt.wob&&!calm)G.n.forEach(n=>vel.set(n.id,[Math.random()*8-4,Math.random()*8-4]));if(!opt.wob)keep()}
-  syncSet();store.set('chop.settings',opt);if(k==='next'&&tangled())change(untangle);else render();wake()};
+  syncSet();store.set('chop.settings',opt);if(k==='next'&&tangled())change(untangle);else render();if(!$('pWin').hidden)verdict();wake()};
+
+/* ---------- every move, and who can force a win ----------
+   A position here is [mover's hands, other player's hands]. */
+const rules=()=>({roll:opt.roll,spl:opt.spl,exc:opt.exc});
+function legal(s,R){
+  if(!(s[0]+s[1])||!(s[2]+s[3]))return[];
+  const out=new Map(),T=s[0]+s[1];
+  for(const h of[s[0],s[1]])if(h)for(const i of[2,3])if(s[i]){const q=[...s],t=h+s[i];q[i]=t<5?t:R.roll?t%5:0;out.set(q+'',q)}
+  for(let x=0;x<5;x++){const y=T-x;if(y<0||y>4||x===s[0]||!(x===s[1]?R.exc:R.spl))continue;out.set([x,y,s[2],s[3]]+'',[x,y,s[2],s[3]])}
+  return[...out.values()]}
+const code=q=>q[0]*125+q[1]*25+q[2]*5+q[3], uncode=i=>[i/125|0,(i/25|0)%5,(i/5|0)%5,i%5], pass=q=>[q[2],q[3],q[0],q[1]];
+const solved=new Map();
+function solve(R){ // work back from finished games: win = does the mover win (1) or lose (-1), d = in how many moves; undefined = nobody can force it
+  const id=JSON.stringify(R);if(solved.has(id))return solved.get(id);
+  const next=[],win=[],d=[];
+  for(let i=0;i<625;i++){const s=uncode(i);next.push(legal(s,R).map(q=>code(pass(q))));if(!(s[0]+s[1])||!(s[2]+s[3])){win[i]=s[0]+s[1]?1:-1;d[i]=0}}
+  for(let step=1,more=true;more;step++){const now=[];more=false;
+    for(let i=0;i<625;i++)if(win[i]===undefined&&next[i].length){if(next[i].some(j=>win[j]===-1))now.push([i,1]);else if(next[i].every(j=>win[j]===1))now.push([i,-1])}
+    for(const[i,w]of now){win[i]=w;d[i]=step;more=true}}
+  const A={next,win,d};solved.set(id,A);return A}
+
+/* ---------- Always win ---------- */
+let begin=[1,1,1,1],first='t'; // shown order: their hands, my hands
+$('whands').innerHTML=['Their left','Their right','My left','My right'].map((t,i)=>`<div class="hand${i<2?' up':''}">${t}<div><button id="wm${i}" aria-label="${t}: one less">−</button><b id="wv${i}"></b><button id="wp${i}" aria-label="${t}: one more">+</button></div></div>`).join('');
+for(let i=0;i<4;i++)for(const[k,d]of[['wm',4],['wp',1]])$(k+i).onclick=()=>{begin[i]=(begin[i]+d)%5;verdict()};
+$('fMe').onclick=()=>{first='y';verdict()};$('fThem').onclick=()=>{first='t';verdict()};
+const seat=(v,who)=>code(who==='t'?v:pass(v)); // shown numbers with this player to move
+const mineToWin=(A,v,who)=>v[0]+v[1]>0&&v[2]+v[3]>0&&A.win[seat(v,who)]===(who==='y'?1:-1);
+function verdict(){
+  const A=solve(rules()),ok=mineToWin(A,begin,first),w=A.win[seat(begin,first)],flip=flipW(first);
+  begin.forEach((v,i)=>$('wv'+i).textContent=v);
+  $('fMe').setAttribute('aria-pressed',first==='y');$('fThem').setAttribute('aria-pressed',first==='t');$('makeWin').disabled=!ok;
+  $('verdict').textContent=!(begin[0]+begin[1])||!(begin[2]+begin[3])?'Both players need at least one finger to start.'
+    :ok?`You can always win from here, in ${A.d[seat(begin,first)]} moves or fewer counting both players.`
+    :(w===undefined?'Nobody can force a win from here. A careful opponent can keep the game going forever.':'Your opponent can always win from here if they play well.')+(mineToWin(A,begin,flip)?` But you can always win if ${flip==='y'?'you go':'they go'} first.`:'')}
+$('winBtn').onclick=()=>{leaveEditor();sel=null;show('pWin');render();verdict()};
+$('findWin').onclick=()=>{
+  const A=solve(rules()),all=[];
+  for(let i=0;i<625;i++){const v=uncode(i);if(mineToWin(A,v,first)&&v+''!==begin+'')all.push([v,A.d[seat(v,first)]])}
+  if(!all.length){$('verdict').textContent='No start works with these rules. Try changing who goes first.';return}
+  const long=all.filter(q=>q[1]>=Math.min(5,Math.max(...all.map(z=>z[1]))));begin=[...long[Math.random()*long.length|0][0]];verdict()};
+function strategy(A,v,who){ // my one winning move each time, and every reply they have
+  const N=new Map(),E=[],todo=[];
+  const visit=(i,t)=>{const k=i+t;if(!N.has(k)){N.set(k,{k,i,t});todo.push(N.get(k))}return k};
+  visit(seat(v,who),who);
+  while(todo.length){const{k,i,t}=todo.shift(),s=uncode(i);if(!(s[0]+s[1])||!(s[2]+s[3]))continue;
+    const go=t==='y'?A.next[i].filter(j=>A.win[j]===-1).sort((a,b)=>A.d[a]-A.d[b]||A.next[a].length-A.next[b].length).slice(0,1)
+      :[...A.next[i]].sort((a,b)=>A.d[b]-A.d[a]); // their best reply, the one that lasts longest, comes first
+    for(const j of go)E.push([k,visit(j,flipW(t))])}
+  return{N:[...N.values()],E}}
+function arrange(N,E,tall){ // rows by turn, ordered to keep arrows from crossing; long arrows bend round the circles between
+  const at=new Map(N.map(n=>[n.k,n])),into=new Map(N.map(n=>[n.k,0]));E.forEach(([,b])=>into.set(b,into.get(b)+1));
+  N.forEach(n=>n.row=0);const q=N.filter(n=>!into.get(n.k));
+  while(q.length){const n=q.shift();for(const[a,b]of E)if(a===n.k){const m=at.get(b);m.row=Math.max(m.row,n.row+1);into.set(b,into.get(b)-1);if(!into.get(b))q.push(m)}}
+  const rows=[],put=n=>{(rows[n.row]||=[]).push(n);n.up=[];n.down=[];n.x=(rows[n.row].length-1)*140;n.w=n.k?140:56};
+  N.forEach(put);
+  const link=(a,b)=>{a.down.push(b);b.up.push(a)},ways=E.map(([a,b])=>{const A=at.get(a),B=at.get(b),mid=[];let p=A;for(let r=A.row+1;r<B.row;r++){const m={row:r};put(m);link(p,m);mid.push(m);p=m}link(p,B);return{a,b,mid}});
+  const mean=l=>l.reduce((s,n)=>s+n.x,0)/l.length;
+  const space=row=>{let x=0;row.forEach((n,i)=>{if(i)x+=(row[i-1].w+n.w)/2;n.at=x});const off=row.reduce((s,n)=>s+n.want-n.at,0)/row.length;row.forEach(n=>n.x=n.at+off);
+    for(let k=0;k<8;k++){row.forEach(n=>n.x+=(n.want-n.x)*.5);for(let i=1;i<row.length;i++){const g=(row[i-1].w+row[i].w)/2-(row[i].x-row[i-1].x);if(g>0){row[i-1].x-=g/2;row[i].x+=g/2}}}
+    for(let i=1;i<row.length;i++)row[i].x=Math.max(row[i].x,row[i-1].x+(row[i-1].w+row[i].w)/2)};
+  for(let k=0;k<24;k++){const dn=k%2===0;for(const row of dn?rows:[...rows].reverse()){row.forEach(n=>{const l=dn?n.up:n.down;n.want=l.length?mean(l):n.x});if(k<16)row.sort((a,b)=>a.want-b.want);space(row)}}
+  const xy=n=>tall?[n.x,n.row*185]:[n.row*185,n.x];
+  return{pos:new Map(N.map(n=>[n.k,xy(n)])),ways:ways.map(({a,b,mid})=>{
+    let p=[at.get(a),...mid,at.get(b)].map(xy);
+    if(mid.length)for(let k=0;k<2;k++)p=[p[0],...p.slice(1).flatMap((z,i)=>[mix(p[i],z,.25),mix(p[i],z,.75)]),p[p.length-1]]; // round the corners
+    const A=p[0],B=p[p.length-1],dx=B[0]-A[0],dy=B[1]-A[1],D=dx*dx+dy*dy;
+    return{a,b,p:(mid.length?thin(p.slice(1,-1),1):[]).map(([x,y])=>{x-=A[0];y-=A[1];return[+((x*dx+y*dy)/D).toFixed(4),+((y*dx-x*dy)/D).toFixed(4)]})}})}}
+$('makeWin').onclick=()=>{
+  const A=solve(rules());if(!mineToWin(A,begin,first))return verdict();
+  const{N,E:links}=strategy(A,begin,first),L=arrange(N,links,innerHeight>innerWidth*.9),id=new Map(N.map((n,i)=>[n.k,i+1]));
+  opt.next=true;store.set('chop.settings',opt);syncSet();sel=null;show();
+  change(()=>{G=clean({gen:true,code:G.code,n:N.map(n=>{
+    const q=uncode(n.i),v=n.t==='t'?q:pass(q),[x,y]=L.pos.get(n.k),over=!(v[0]+v[1]);
+    return{id:id.get(n.k),x,y,v:[0,1,2,3].map(i=>v[H(i)]),w:W(flipW(n.t)),e:over?E('win'):'',auto:over,set:true}}),
+    e:L.ways.map(z=>({a:id.get(z.a),b:id.get(z.b),p:z.p}))})});
+  fit()};
+
+/* ---------- All moves: every position on one map ----------
+   Two 25 by 25 blocks, one for each player having just moved. Drawn on a canvas because it holds over 5,000 arrows. */
+const map=$('map'),CELL=104;let M=null,mv={x:0,y:0,k:1},pick=-1,drawing=0;
+const spot=i=>{const b=i/625|0,q=i%625;return[(q%25)*CELL+(M.tall?0:b*(25*CELL+420)),(q/25|0)*CELL+(M.tall?b*(25*CELL+420):0)]};
+const shownAt=i=>uncode(i%625); // their hands choose the row, mine the column
+function buildMap(){
+  const R={roll:opt.roll,spl:true,exc:true},out=[],into=Array.from({length:1250},()=>[]);
+  for(let i=0;i<1250;i++){const me=i>=625,v=shownAt(i); // block 0: I just moved, so they move next
+    out.push(legal(me?pass(v):v,R).map(q=>(me?0:625)+code(me?pass(q):q)))}
+  out.forEach((l,i)=>l.forEach(j=>into[j].push(i)));
+  M={out,into,tall:map.clientHeight>map.clientWidth*.9,count:out.reduce((n,l)=>n+l.length,0)};
+  M.lines=[new Path2D(),new Path2D()];
+  out.forEach((l,i)=>{const a=spot(i);for(const j of l){const b=spot(j),p=M.lines[i/625|0];p.moveTo(...a);p.lineTo(...b)}})}
+const ink=v=>{const e=$('bigInfo');e.style.color=`var(${v})`;const c=getComputedStyle(e).color;e.style.color='';return c};
+let moving=0;
+const move=()=>{clearTimeout(moving);moving=setTimeout(()=>{moving=0;redraw()},140);redraw()};
+const redraw=()=>drawing||=requestAnimationFrame(()=>{drawing=0;if(!$('big').hidden)paintMap()});
+function paintMap(){
+  const c=map.getContext('2d'),dpr=Math.min(2,devicePixelRatio||1),w=map.clientWidth,h=map.clientHeight,k=mv.k;
+  if(map.width!==w*dpr|0||map.height!==h*dpr|0){map.width=w*dpr|0;map.height=h*dpr|0}
+  const line=ink('--line'),col=[ink(W('y')==='y'?'--you':'--them'),ink(W('t')==='y'?'--you':'--them')];
+  c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,w,h);c.setTransform(dpr*k,0,0,dpr*k,dpr*mv.x,dpr*mv.y);c.lineCap=c.lineJoin='round';
+  const on=pick<0?null:new Set([pick,...M.out[pick],...M.into[pick]]);
+  // an arrow takes the color of whoever makes that move
+  const web=(c,k)=>{for(const b of[0,1]){c.strokeStyle=col[1-b];c.lineWidth=Math.max(1.5,.7/k);c.stroke(M.lines[b])}};
+  c.globalAlpha=on?.05:.16;
+  if(moving){ // a small picture of all the lines stands in while the map is moving
+    const[X,Y]=spot(1249);if(!M.pic||M.tint!==col+''){const q=1200/Math.max(X,Y);M.tint=col+'';M.pic=document.createElement('canvas');M.pic.width=X*q;M.pic.height=Y*q;const g=M.pic.getContext('2d');g.scale(q,q);web(g,q)}
+    c.drawImage(M.pic,0,0,X,Y)}
+  else web(c,k);
+  const font=n=>c.font=`800 ${n}px Rubik,sans-serif`;c.textAlign='center';
+  c.globalAlpha=1;c.fillStyle=line;
+  for(const b of[0,1]){const[x,y]=spot(b*625),big=Math.max(44,15/k);font(big);c.textAlign='left';c.fillText(b?'They just moved':'I just moved',x-CELL/2,y-CELL*.75-(k*24>9?34:0));
+    if(k*24>9){font(24);c.textAlign='center';for(let q=0;q<25;q++){const t=(q/5|0)+' '+q%5;c.fillText('me '+t,x+q*CELL,y-CELL*.62);c.textAlign='right';c.fillText('them '+t,x-CELL*.56,y+q*CELL+8);c.textAlign='center'}}}
+  const r=38;
+  const disc=i=>{const[x,y]=spot(i),X=x*k+mv.x,Y=y*k+mv.y;if(X<-60*k||Y<-60*k||X>w+60*k||Y>h+60*k)return;
+    c.fillStyle=col[i/625|0];c.beginPath();c.arc(x,y,r,0,7);c.fill();
+    if(k*r>5){c.fillStyle='rgba(0,0,0,.22)';c.beginPath();c.arc(x,y,r,Math.PI,0);c.fill()}
+    c.strokeStyle=line;c.lineWidth=i===pick?9:3;c.beginPath();c.arc(x,y,r,0,7);c.stroke();
+    if(k*r>8){const v=shownAt(i);c.fillStyle='#fff';font(21);v.forEach((q,j)=>c.fillText(q,x+(j&1?16:-16),y+(j<2?-9:25)))}};
+  const tip=(i,j,wide)=>{let a=spot(i),b=spot(j);const D=dist(a,b),u=[(b[0]-a[0])/D,(b[1]-a[1])/D];a=[a[0]+u[0]*r,a[1]+u[1]*r];b=[b[0]-u[0]*(r+4),b[1]-u[1]*(r+4)];if(opt.back)[a,b,u[0],u[1]]=[b,a,-u[0],-u[1]];
+    const s=Math.max(20,9/k);c.lineWidth=Math.max(wide,wide/2.5/k);c.beginPath();c.moveTo(...a);c.lineTo(b[0]-u[0]*s,b[1]-u[1]*s);c.stroke();
+    c.beginPath();c.moveTo(...b);c.lineTo(b[0]-u[0]*s-u[1]*s*.6,b[1]-u[1]*s+u[0]*s*.6);c.lineTo(b[0]-u[0]*s+u[1]*s*.6,b[1]-u[1]*s-u[0]*s*.6);c.fill()};
+  if(on)c.globalAlpha=.22;for(let i=0;i<1250;i++)if(!on||!on.has(i))disc(i);
+  if(on){c.strokeStyle=c.fillStyle=line;c.globalAlpha=.4;M.into[pick].forEach(i=>tip(i,pick,3));
+    c.globalAlpha=1;c.strokeStyle=c.fillStyle=line;M.out[pick].forEach(j=>tip(pick,j,6));on.forEach(disc)}
+  c.globalAlpha=1}
+function frame(x0,y0,x1,y1,most){const top=document.querySelector('.bigtop').offsetHeight,w=map.clientWidth,h=map.clientHeight-top-document.querySelector('.bigbot').offsetHeight,k=Math.min(most,w/(x1-x0),h/(y1-y0));mv={k,x:(w-k*(x0+x1))/2,y:top+(h-k*(y0+y1))/2};redraw()}
+function bigFit(){const[x,y]=spot(1249);frame(-110,-190,x+110,y+80,1)}
+function choose(i){pick=i;
+  if(i<0)$('bigInfo').textContent='Tap a circle to see its moves. Pinch or scroll to zoom.';
+  else{const v=shownAt(i),n=M.out[i].length,m=M.into[i].length;$('bigInfo').textContent=`Them ${v[0]} ${v[1]}, me ${v[2]} ${v[3]}, after ${i<625?'my':'their'} move. `+(n?`${n} next ${n>1?'moves':'move'} (thick arrows), `:'No next moves, ')+`${m} ${m===1?'move leads':'moves lead'} here.`}
+  redraw()}
+$('allBtn').onclick=()=>{leaveEditor();sel=null;show();render();$('big').hidden=false;pick=-1;buildMap();
+  $('bigTitle').textContent=`All 1,250 positions, ${M.count.toLocaleString('en-US')} moves`;$('find').value='';choose(-1);bigFit();$('bigBack').focus()};
+$('bigBack').onclick=()=>{$('big').hidden=true;M=null;$('allBtn').focus()};$('bigFit').onclick=()=>{choose(-1);bigFit()};
+$('find').oninput=()=>{const t=$('find').value.replace(/[^0-4]/g,'');$('find').value=t;if(t.length===4){const i=code([...t].map(Number));goTo(i)}};
+$('find').onkeydown=e=>{if(e.key==='Enter'&&pick>=0)goTo((pick+625)%1250)}; // Enter swaps to the same numbers after the other player's move
+function goTo(i){choose(i);const l=[i,...M.out[i]].map(spot),X=l.map(p=>p[0]),Y=l.map(p=>p[1]);frame(Math.min(...X)-130,Math.min(...Y)-130,Math.max(...X)+130,Math.max(...Y)+130,1)} // the circle and where it can go
+{const P=new Map();let from=null,far=false,pin=null;
+const zoomMap=(x,y,f)=>{const k=Math.min(3,Math.max(.03,mv.k*f)),q=k/mv.k;mv={k,x:x-(x-mv.x)*q,y:y-(y-mv.y)*q};move()};
+const pos=e=>{const b=map.getBoundingClientRect();return[e.clientX-b.left,e.clientY-b.top]};
+map.onpointerdown=e=>{if(e.button)return;map.setPointerCapture(e.pointerId);P.set(e.pointerId,pos(e));if(P.size===1){from=pos(e);far=false}else{far=true;const[a,b]=[...P.values()];pin={d:dist(a,b),c:mix(a,b,.5)}}};
+map.onpointermove=e=>{if(!P.has(e.pointerId))return;const p=pos(e),o=P.get(e.pointerId);
+  if(P.size===1){if(!far&&dist(p,from)<8)return;const l=far?o:from;far=true;mv.x+=p[0]-l[0];mv.y+=p[1]-l[1];move()}P.set(e.pointerId,p);
+  if(P.size===2){const[a,b]=[...P.values()],d=dist(a,b),c=mix(a,b,.5);mv.x+=c[0]-pin.c[0];mv.y+=c[1]-pin.c[1];zoomMap(...c,d/(pin.d||1));pin={d,c}}};
+map.onpointerup=map.onpointercancel=e=>{if(!P.delete(e.pointerId)||far||P.size||e.type!=='pointerup')return;
+  const p=pos(e),q=[(p[0]-mv.x)/mv.k,(p[1]-mv.y)/mv.k];let best=Math.max(46,14/mv.k),hit=-1;for(let i=0;i<1250;i++){const d=dist(q,spot(i));if(d<best){best=d;hit=i}}choose(hit)};
+map.addEventListener('wheel',e=>{e.preventDefault();zoomMap(...pos(e),Math.exp(-e.deltaY*(e.deltaMode?.05:.0016)))},{passive:false})}
+new MutationObserver(redraw).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+matchMedia('(prefers-color-scheme:dark)').addEventListener('change',redraw);
 
 /* ---------- save and open with a four-letter code ---------- */
 let over='',busy=false;
@@ -588,7 +768,7 @@ $('doSave').onclick=()=>job(async()=>{
   let taken=!!store.get('chop.save.'+code);
   if(db)try{const s=await limit(db.doc('graphs/'+code).get());taken||=s.exists;checked=s.exists||!s.metadata?.fromCache}catch{}
   if(taken&&!mine){over=code;$('doSave').textContent='Replace';return say(`${code} is already used. Press Replace to save over it, or type another code.`)}
-  const body=JSON.stringify({n:G.n,b:G.b,e:G.e.map(({a,b,p})=>({a,b,p}))}),was=snap();
+  const body=JSON.stringify({gen:G.gen,n:G.n,b:G.b,e:G.e.map(({a,b,p})=>({a,b,p}))}),was=snap();
   const here=store.set('chop.save.'+code,body);
   if(db&&(checked||mine))try{await limit(db.doc('graphs/'+code).set({graph:body}));up=true}catch{}
   if(!here&&!up)return say('Could not save. Check your connection and try again.');
@@ -613,7 +793,7 @@ function start(d){
 const h=window.claude?.hot;
 h?.snapshot?.(()=>({G:JSON.parse(snap()),dirty}));
 h?.ready?h.ready(start):start(h?.data);
-let lastW=innerWidth;addEventListener('resize',()=>{if(innerWidth!==lastW&&$('pSave').hidden){lastW=innerWidth;fit()}});
+let lastW=innerWidth;addEventListener('resize',()=>{if(M){buildMap();choose(pick);bigFit()}if(innerWidth!==lastW&&$('pSave').hidden){lastW=innerWidth;fit()}});
 }
 </script>
 </body>
