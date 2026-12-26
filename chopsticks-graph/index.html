@@ -141,6 +141,7 @@ label.set input:checked{background:#1d5bf0}label.set input:checked::after{left:2
  <label class="set"><span>Reverse arrows<small>Arrows between circles point back to the move before.</small></span><input type="checkbox" role="switch" id="sBack"></label>
  <label class="set"><span>Reverse arrows inside circles<small>The yellow arrows point back to the hand that made the move.</small></span><input type="checkbox" role="switch" id="sYel"></label>
  <label class="set"><span>Show next move<small>The yellow arrow shows the move about to be made, not the one just made.</small></span><input type="checkbox" role="switch" id="sNext"></label>
+ <label class="set"><span>Labels<small>Small numbers match each move to its next circle when one circle leads to several.</small></span><input type="checkbox" role="switch" id="sLab"></label>
  <label class="set"><span>Reverse colors<small>Blue circles turn red and red circles turn blue.</small></span><input type="checkbox" role="switch" id="sRev"></label>
  <label class="set"><span>Reverse names<small>Circles keep their colors, but you and your opponent trade places.</small></span><input type="checkbox" role="switch" id="sNam"></label>
  <div class="row"><button id="clear">Clear the graph</button></div>
@@ -168,7 +169,7 @@ const store={get(k){try{return JSON.parse(localStorage.getItem(k))}catch{return 
    edge: p = the drawn line, stored relative to the a->b direction so it follows its circles
    bond: [id, id] = twins: one position reached by different moves, held together by a plain line */
 let G={n:[],e:[],b:[],code:'',ex:false};
-let opt={wob:false,small:false,straight:false,curve:false,next:false,rev:false,nam:false,back:false,yel:false,...store.get('chop.settings')};
+let opt={wob:false,small:false,straight:false,curve:false,next:false,rev:false,nam:false,back:false,yel:false,lab:true,...store.get('chop.settings')};
 // "Reverse names" changes only what is shown. These swap between stored and shown values, both ways.
 const H=i=>opt.nam?i^2:i, W=w=>opt.nam?(w==='y'?'t':'y'):w, E=e=>opt.nam&&e?(e==='win'?'lose':'win'):e;
 let view={x:0,y:0,k:1}, tool='draw', sel=null, undo=[], redo=[], dirty=false;
@@ -235,18 +236,19 @@ function number(){ // where a circle leads to several, its moves are 1, 2, 3 and
       if(!mine.length){mine.push(++c);free.push(c)}
       return mine});
     for(const e of kids)if(!e.no)e.no=free.shift()||++c;
+    if(!opt.lab){for(const e of kids)e.no=0;n.nos=null}
     if(opt.next&&list.length)roomy(n,list)}}
 function roomy(n,list){ // a bigger circle with a clear spot for every arrow and number: each number leads its arrow
   let out='',r=61;
-  const own=list.map((m,i)=>({m,nos:n.nos[i]})).filter(q=>q.m.k!=='add').sort((a,b)=>a.nos.length-b.nos.length);
+  const own=list.map((m,i)=>({m,nos:n.nos?.[i]||[]})).filter(q=>q.m.k!=='add').sort((a,b)=>a.nos.length-b.nos.length);
   list.forEach((m,i)=>{if(m.k!=='add')return;
-    const at=j=>[j&1?1:-1,j<2?-1:1],[a,b]=(opt.yel?[m.t,m.f]:[m.f,m.t]).map(j=>at(H(j))),no=n.nos[i].join(' ');
-    if(a[0]===b[0]){const x=34*a[0],y=a[1];out+=bead(x,y*10.5,7,no)+stroke(x,-y*.5,x,-y*17.5)}
-    else{const[x,y]=a;out+=bead(x*13.5,y*13.5,7,no)+stroke(x*5.5,y*5.5,-x*16.5,-y*16.5)}});
+    const at=j=>[j&1?1:-1,j<2?-1:1],[a,b]=(opt.yel?[m.t,m.f]:[m.f,m.t]).map(j=>at(H(j))),no=n.nos?.[i].join(' '),s=no?1:0;
+    if(a[0]===b[0]){const x=34*a[0],y=a[1];out+=(s?bead(x,y*10.5,7,no):'')+stroke(x,s?-y*.5:y*17.5,x,-y*17.5)}
+    else{const[x,y]=a;const q=s?5.5:16.5;out+=(s?bead(x*13.5,y*13.5,7,no):'')+stroke(x*q,y*q,-x*16.5,-y*16.5)}});
   let row=0;
   for(const{m,nos}of own){
-    const side=H(m.f)<2?-1:1,inside=!row&&nos.length===1,y=side*(inside?30:30+17*Math.max(1,row)),w=nos.length*16+25;
-    const flip=m.k!=='swap'&&!!(m.f&1)!==!!opt.yel,[x0,x1]=flip?[w/2-nos.length*16-4,-w/2]:[-w/2+nos.length*16+4,w/2]; // flip = points left
+    const side=H(m.f)<2?-1:1,inside=!row&&nos.length<2,y=side*(inside?30:30+17*Math.max(1,row)),g=nos.length&&nos.length*16+4,w=g+21;
+    const flip=m.k!=='swap'&&!!(m.f&1)!==!!opt.yel,[x0,x1]=flip?[w/2-g,-w/2]:[-w/2+g,w/2]; // flip = points left
     nos.forEach((q,i)=>out+=bead(flip?w/2-7-16*(nos.length-1-i):-w/2+7+16*i,y,7,q));
     out+=stroke(x0,y,x1,y,m.k==='swap');
     if(!inside)r=Math.max(r,Math.ceil(Math.hypot(Math.abs(y)+7,w/2)+4));
@@ -528,7 +530,7 @@ function editor(){const n=node(sel.id);if(!n)return;
   const on=picked(n).map(key);
   for(const id of PICKS){const m=pickMove(n,id),b=$(id),side=m.k!=='add',y=H(m.f)<2?-22:22;
     const pic=`<svg viewBox="${side?`-14 ${y-9} 28 18`:`${(m.f&1)===(m.t&1)?(m.f&1?0:-40):-20} -20 40 40`}" aria-hidden="true">${inner(m)}</svg>`;
-    const at=on.indexOf(key(m));b.innerHTML=(side?'L'+pic+'R':pic)+(max>1&&at>=0?n.nos[at].map(q=>`<span class="no">${q}</span>`).join(''):'');b.classList.toggle('side',side);
+    const at=on.indexOf(key(m));b.innerHTML=(side?'L'+pic+'R':pic)+(n.nos?.[at]?n.nos[at].map(q=>`<span class="no">${q}</span>`).join(''):'');b.classList.toggle('side',side);
     b.setAttribute('aria-label',tell(m));b.setAttribute('aria-pressed',on.includes(key(m)))}}
 const edit=f=>change(()=>{const n=node(sel.id);f(n);sync(n)});
 for(let i=0;i<4;i++)for(const[k,d]of[['m',4],['p',1]])$(k+i).onclick=()=>edit(n=>{
@@ -558,7 +560,7 @@ $('fit').onclick=fit;
 const blank=()=>{sel=null;show();change(()=>{G.n=[];G.e=[];G.b=[];G.code=''});fit()};
 $('own').onclick=blank;$('clear').onclick=blank;
 $('setBtn').onclick=()=>{leaveEditor();sel=null;show('pSet');render()};
-const sw={sWob:'wob',sSmall:'small',sStraight:'straight',sCurve:'curve',sNext:'next',sRev:'rev',sNam:'nam',sBack:'back',sYel:'yel'};
+const sw={sWob:'wob',sSmall:'small',sStraight:'straight',sCurve:'curve',sNext:'next',sRev:'rev',sNam:'nam',sBack:'back',sYel:'yel',sLab:'lab'};
 const syncSet=()=>{for(const i in sw)$(i).checked=!!opt[sw[i]];
   document.documentElement.classList.toggle('rev',!!opt.rev);
   for(const[i,w,t]of[['wy',W('y'),'Me'],['wt',W('t'),'Them']]){$(i).className=w;$(i).textContent=`${t} (${(w==='y')!==!!opt.rev?'blue':'red'})`}};
