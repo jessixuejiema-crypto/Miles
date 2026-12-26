@@ -80,6 +80,9 @@ label.set input:checked{background:#1d5bf0}label.set input:checked::after{left:2
 .node.on .ring,.node.hot .ring,.node:focus-visible .ring{stroke:var(--line)}
 .node text{fill:#fff;font-weight:800;font-size:21px;text-anchor:middle;pointer-events:none}
 .mv{fill:none;stroke:#ffe600;stroke-width:4;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+.bead{pointer-events:none}.bead circle{fill:#ffe600}.bead text,.node .bead text{fill:#1b1710;font-weight:800;font-size:12px;text-anchor:middle}
+#nums circle{stroke:#1b1710;stroke-width:2.5}#nums .bead text{font-size:15px}
+.pick .no{background:#ffe600;color:#1b1710;border-radius:50%;width:20px;height:20px;line-height:20px;font-size:13px;font-weight:800;margin-left:-2px;flex:none}
 .node .tag rect{fill:var(--card);stroke:var(--line);stroke-width:3}
 .node .tag text{fill:var(--ink);font-size:14px;font-weight:700}
 #bonds path{stroke:var(--line);stroke-width:9}
@@ -91,7 +94,7 @@ label.set input:checked{background:#1d5bf0}label.set input:checked::after{left:2
 <svg id="board" aria-label="Chopsticks graph">
  <defs><pattern id="dots" width="32" height="32" patternUnits="userSpaceOnUse"><circle cx="16" cy="16" r="2.4" fill="var(--dot)"/></pattern><clipPath id="half"><rect x="-50" y="-50" width="100" height="50"/></clipPath></defs>
  <rect width="100%" height="100%" fill="url(#dots)"/>
- <g id="world"><g id="bonds"></g><g id="edges"></g><path id="ghost" d=""/><g id="nodes"></g></g>
+ <g id="world"><g id="bonds"></g><g id="edges"></g><path id="ghost" d=""/><g id="nodes"></g><g id="nums"></g></g>
 </svg>
 <header>
  <h1>Chopsticks graph</h1>
@@ -221,10 +224,19 @@ function moveOf(n){
   if(n.m)return n.m.k?n.m:null;
   for(const e of G.e)if(e.b===n.id){const m=either(node(e.a).v,n.v,n.w);if(m)return m}
   return null}
+function along(e){const a=node(e.a),b=node(e.b);return fits(a.v,b.v,b.m)?b.m:either(a.v,b.v,b.w)||b.m} // the move an arrow stands for
+function number(){ // where a circle leads to several, its moves are 1, 2, 3 and each next circle gets its move's number
+  for(const e of G.e)e.no=0;
+  for(const n of G.n){const kids=G.e.filter(e=>e.a===n.id);if(kids.length<2)continue;
+    const list=nextOf(n).map(key),free=new Set(list.map((_,i)=>i+1)),rest=[];let top=list.length;
+    for(const e of kids){const m=along(e),i=m?.k?list.indexOf(key(m)):-1;if(i<0)rest.push(e);else{e.no=i+1;free.delete(i+1)}}
+    for(const e of rest){const[i]=free;e.no=i||++top;free.delete(i)}}}
+const branches=n=>G.e.filter(e=>e.a===n.id).length>1;
+const bead=(x,y,r,t)=>`<g class="bead" transform="translate(${x} ${y})"><circle r="${r}"/><text y="${r*.56}">${t}</text></g>`;
 function nextOf(n){ // every different move that leaves this circle
   const out=new Map(),kids=G.e.filter(e=>e.a===n.id);
   if(n.nx)return n.nx;
-  for(const e of kids){const b=node(e.b),m=fits(n.v,b.v,b.m)?b.m:either(n.v,b.v,b.w)||b.m;if(m?.k)out.set(key(m),m)}
+  for(const e of kids){const m=along(e);if(m?.k)out.set(key(m),m)}
   return[...out.values()]}
 const shown=n=>opt.next?nextOf(n):[moveOf(n)].filter(Boolean);
 // The numbers alone say who moved, so this works whichever way the circles are colored.
@@ -242,16 +254,17 @@ function nextHand(n){ // first hand (0 or 2) of whoever moves from this circle
 const HAND=['their left','their right','my left','my right'];
 const hand=i=>HAND[H(i)];
 const tell=m=>!m?'':m.k==='add'?`${hand(m.f)} added to ${hand(m.t)}`:m.k==='split'?`split from ${hand(m.f)} to ${hand(m.t)}`:`exchanged ${hand(m.f)} and ${hand(m.t)}`;
-function inner(m,_,all){ // the little arrow between the two numbers
+function inner(m,_,all,no){ // the little arrow between the two numbers
   if(!m)return'';
   // a split and an exchange in one circle use the same spot, so the exchange moves toward the middle
   const Y=m.k==='swap'&&all.some(q=>q.k==='split')?5:22,at=i=>[i&1?20:-20,i<2?-Y:Y],[a,b]=(opt.yel?[m.t,m.f]:[m.f,m.t]).map(i=>at(H(i))),d=dist(a,b),ux=(b[0]-a[0])/d,uy=(b[1]-a[1])/d,g=ux&&uy?14:10,h=m.k==='swap'?5:7;
   const head=(x,y,s)=>`M${x-s*ux*h-uy*5.5} ${y-s*uy*h+ux*5.5}L${x} ${y}L${x-s*ux*h+uy*5.5} ${y-s*uy*h-ux*5.5}`;
   const x0=a[0]+ux*g,y0=a[1]+uy*g,x1=b[0]-ux*g,y1=b[1]-uy*g;
+  const side=Math.sign(a[1]),tag=!no?'':ux&&uy?bead(x0,y0,7.5,no):uy?bead(Math.sign(a[0])*33,0,7.5,no):bead(0,a[1]+(Y===22?11:-12)*side,7.5,no);
   if(m.k==='swap'&&opt.yel){ // an exchange points both ways, so reversed it points inward
     const cx=(x0+x1)/2,cy=(y0+y1)/2,l=[cx-ux*2.5,cy-uy*2.5],r=[cx+ux*2.5,cy+uy*2.5];
-    return `<path class="mv" d="M${x0-ux*2} ${y0-uy*2}L${l[0]} ${l[1]}${head(...l,1)}M${x1+ux*2} ${y1+uy*2}L${r[0]} ${r[1]}${head(...r,-1)}"/>`}
-  return `<path class="mv" d="M${x0} ${y0}L${x1} ${y1}${head(x1,y1,1)}${m.k==='swap'?head(x0,y0,-1):''}"/>`}
+    return `<path class="mv" d="M${x0-ux*2} ${y0-uy*2}L${l[0]} ${l[1]}${head(...l,1)}M${x1+ux*2} ${y1+uy*2}L${r[0]} ${r[1]}${head(...r,-1)}"/>`+tag}
+  return `<path class="mv" d="M${x0} ${y0}L${x1} ${y1}${head(x1,y1,1)}${m.k==='swap'?head(x0,y0,-1):''}"/>`+tag}
 
 // Anything loaded from storage goes through here, so bad data can't break the page.
 function clean(g){
@@ -311,6 +324,7 @@ function arrow(e){
   const a=node(e.a),b=node(e.b);
   let p=leave(e.pts=shape(e),[a.x,a.y],R+5);
   p=leave(p.reverse(),[b.x,b.y],R+7).reverse();
+  e.tip=p.length?p[p.length-1]:[a.x,a.y];
   let L=len(p);if(p.length<2||L<6)return{l:'',h:'',hit:''};
   if(opt.small){const w=Math.min(L*.7,Math.max(30,Math.min(52,L*.4)));p=sub(p,(L-w)/2,(L+w)/2);L=len(p)}
   if(opt.back)p.reverse(); // only the look changes: a is still the earlier move
@@ -323,10 +337,12 @@ function arrow(e){
 const who=n=>W(n.w)==='y'?'my':'their';
 function render(){
   const f=document.activeElement,fk=f?.dataset?.n?`[data-n="${f.dataset.n}"]`:null;
+  number();
+  $('nums').innerHTML=G.e.map(e=>e.no?bead(0,0,11,e.no):'<g/>').join('');
   $('edges').innerHTML=G.e.map((e,i)=>`<g class="edge${sel?.t==='e'&&sel.i===i?' on':''}" data-e="${i}" tabindex="0" role="button" aria-label="Arrow"><path class="hit"/><path class="l"/><path class="h"/></g>`).join('');
   $('bonds').innerHTML=G.b.map(()=>'<path/>').join('');
   $('nodes').innerHTML=G.n.map(n=>{const c=n.w==='y'?'var(--you)':'var(--them)',v=[0,1,2,3].map(i=>n.v[H(i)]),end=E(n.e),ms=shown(n);
-    return `<g class="node${sel?.t==='n'&&sel.id===n.id?' on':''}" data-n="${n.id}" tabindex="0" role="button" aria-label="After ${who(n)} move: them ${v[0]} and ${v[1]}, me ${v[2]} and ${v[3]}${ms.length?(opt.next?', next: ':', ')+ms.map(tell).join(' or '):''}${end?', I '+end:''}"><g class="jelly"><circle class="ring" r="${R+8}"/><circle class="disc" r="${R}" fill="${c}"/><circle r="${R-2}" clip-path="url(#half)" fill="#000" opacity=".22"/><path d="M0-36V36M-40 0H40" stroke="#fff" stroke-opacity=".3" stroke-width="2"/><text x="-20" y="-14.5">${v[0]}</text><text x="20" y="-14.5">${v[1]}</text><text x="-20" y="29.5">${v[2]}</text><text x="20" y="29.5">${v[3]}</text>${ms.map(inner).join('')}</g>${end?`<g class="tag"><rect x="-34" y="${R-6}" width="68" height="26" rx="13"/><text y="${R+12}">I ${end}</text></g>`:''}</g>`}).join('');
+    return `<g class="node${sel?.t==='n'&&sel.id===n.id?' on':''}" data-n="${n.id}" tabindex="0" role="button" aria-label="After ${who(n)} move: them ${v[0]} and ${v[1]}, me ${v[2]} and ${v[3]}${ms.length?(opt.next?', next: ':', ')+ms.map((m,i)=>(opt.next&&branches(n)?`${i+1}, `:'')+tell(m)).join(' or '):''}${end?', I '+end:''}"><g class="jelly"><circle class="ring" r="${R+8}"/><circle class="disc" r="${R}" fill="${c}"/><circle r="${R-2}" clip-path="url(#half)" fill="#000" opacity=".22"/><path d="M0-36V36M-40 0H40" stroke="#fff" stroke-opacity=".3" stroke-width="2"/><text x="-20" y="-14.5">${v[0]}</text><text x="20" y="-14.5">${v[1]}</text><text x="-20" y="29.5">${v[2]}</text><text x="20" y="29.5">${v[3]}</text>${ms.map((m,i)=>inner(m,i,ms,opt.next&&branches(n)?i+1:0)).join('')}</g>${end?`<g class="tag"><rect x="-34" y="${R-6}" width="68" height="26" rx="13"/><text y="${R+12}">I ${end}</text></g>`:''}</g>`}).join('');
   if(fk)document.querySelector(fk)?.focus({preventScroll:true});
   $('undo').disabled=!undo.length;$('redo').disabled=!redo.length;
   $('tDraw').setAttribute('aria-pressed',tool==='draw');$('tMove').setAttribute('aria-pressed',tool==='move');
@@ -339,7 +355,9 @@ function place(){
   $('dots').setAttribute('patternTransform',`translate(${view.x} ${view.y}) scale(${view.k})`);
   const es=$('edges').children,ns=$('nodes').children;
   G.b.forEach(([a,b],i)=>{const p=node(a),q=node(b);$('bonds').children[i].setAttribute('d',line([[p.x,p.y],[q.x,q.y]]))});
-  G.e.forEach((e,i)=>{const s=arrow(e),c=es[i].children;c[0].setAttribute('d',s.hit);c[1].setAttribute('d',s.l);c[2].setAttribute('d',s.h)});
+  G.e.forEach((e,i)=>{const s=arrow(e),c=es[i].children;c[0].setAttribute('d',s.hit);c[1].setAttribute('d',s.l);c[2].setAttribute('d',s.h);
+    // the number sits on the next circle's edge, just beside the arrow that comes in
+    if(e.no){const b=node(e.b),t=Math.atan2(e.tip[1]-b.y,e.tip[0]-b.x)+.62;$('nums').children[i].setAttribute('transform',`translate(${(b.x+(R+9)*Math.cos(t)).toFixed(1)} ${(b.y+(R+9)*Math.sin(t)).toFixed(1)})`)}});
   G.n.forEach((n,i)=>{ns[i].setAttribute('transform',`translate(${n.x.toFixed(1)} ${n.y.toFixed(1)})`);
     const v=vel.get(n.id),s=v&&opt.wob&&!calm?Math.min(.22,Math.hypot(v[0],v[1])*.03):0;
     if(s>.004){const g=Math.atan2(v[1],v[0])*180/Math.PI;ns[i].firstChild.setAttribute('transform',`rotate(${g}) scale(${1+s} ${1-s}) rotate(${-g})`)}
@@ -479,7 +497,7 @@ function editor(){const n=node(sel.id);if(!n)return;
   const on=picked(n).map(key);
   for(const id of PICKS){const m=pickMove(n,id),b=$(id),side=m.k!=='add',y=H(m.f)<2?-22:22;
     const pic=`<svg viewBox="${side?`-14 ${y-9} 28 18`:`${(m.f&1)===(m.t&1)?(m.f&1?0:-40):-20} -20 40 40`}" aria-hidden="true">${inner(m,0,[])}</svg>`;
-    b.innerHTML=side?'L'+pic+'R':pic;b.classList.toggle('side',side);
+    const at=on.indexOf(key(m));b.innerHTML=(side?'L'+pic+'R':pic)+(max>1&&at>=0?`<span class="no">${at+1}</span>`:'');b.classList.toggle('side',side);
     b.setAttribute('aria-label',tell(m));b.setAttribute('aria-pressed',on.includes(key(m)))}}
 const edit=f=>change(()=>{const n=node(sel.id);f(n);sync(n)});
 for(let i=0;i<4;i++)for(const[k,d]of[['m',4],['p',1]])$(k+i).onclick=()=>edit(n=>{
