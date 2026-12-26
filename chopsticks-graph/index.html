@@ -321,7 +321,7 @@ function inner(m){ // the little arrow between the two numbers
 function clean(g){
   const n=(Array.isArray(g?.n)?g.n:[]).slice(0,2000).map(a=>({id:num(a.id)|0,x:num(a.x),y:num(a.y),v:[0,1,2,3].map(i=>Math.min(4,Math.max(0,num(a.v?.[i])|0))),w:a.w==='t'?'t':'y',e:a.e==='win'||a.e==='lose'?a.e:'',auto:!!a.auto,set:!!a.set,m:cleanMove(a.m,num(a.m?.f)&2),nx:cleanList(a.nx)}));
   const ids=new Set(n.map(a=>a.id));
-  const e=(Array.isArray(g?.e)?g.e:[]).slice(0,5000).filter(a=>a.a!==a.b&&ids.has(a.a)&&ids.has(a.b)).map(a=>({a:a.a,b:a.b,p:(Array.isArray(a.p)?a.p:[]).slice(0,200).map(q=>[num(q?.[0]),num(q?.[1])])}));
+  const e=(Array.isArray(g?.e)?g.e:[]).slice(0,5000).filter(a=>a.a!==a.b&&ids.has(a.a)&&ids.has(a.b)).map(a=>({a:a.a,b:a.b,p:(Array.isArray(a.p)?a.p:[]).slice(0,200).map(q=>[num(q?.[0]),num(q?.[1])]),...a.r?{r:1}:{}}));
   // an older save kept one picked move and worked out the rest
   for(const a of Array.isArray(g?.n)?g.n:[])if(a.nx?.k){const o=n.find(q=>q.id===(num(a.id)|0));for(const q of e)if(q.a===o.id)also(o,n.find(c=>c.id===q.b))}
   const b=(Array.isArray(g?.b)?g.b:[]).slice(0,2000).filter(q=>Array.isArray(q)&&q[0]!==q[1]&&ids.has(q[0])&&ids.has(q[1])).map(q=>[q[0],q[1]]);
@@ -362,12 +362,13 @@ function curved(raw){
   return p}
 function shape(e){
   const a=node(e.a),b=node(e.b),dx=b.x-a.x,dy=b.y-a.y,D=Math.hypot(dx,dy)||1;
+  if(e.r)return[[0,0],...e.p,[1,0]].map(([t,s])=>[a.x+t*dx-s*dy,a.y+t*dy+s*dx]); // Rearrange gave it a path of its own
   let rel;
   if(opt.straight){const o=G.e.some(q=>q.a===e.b&&q.b===e.a)?12/D:0;rel=[[0,o],[1,o]]}
   else if(opt.curve)rel=e.c||=curved(e.p);
   else rel=[[0,0],...e.p,[1,0]];
   const at=l=>l.map(([t,s])=>[a.x+t*dx-s*dy,a.y+t*dy+s*dx]),p=at(rel);
-  return even(G.gen||G.grid?clear(p,opt.straight&&!G.grid?p:at([[0,0],...e.p,[1,0]]),a,b):p,40)}
+  return even(G.gen||G.grid?clear(p,opt.straight?p:at([[0,0],...e.p,[1,0]]),a,b):p,40)}
 function clear(p,route,a,b){ // the line as asked for if nothing is in the way, else the best way round
   const hits=p=>p.slice(1).filter((q,i)=>blocker(p[i],q,a,b)).length;
   if(!hits(p))return p;
@@ -487,7 +488,8 @@ const near=(p,not)=>{let m=22,h=null;for(const n of G.n){const d=dist(p,[n.x,n.y
 const hot=id=>document.querySelectorAll('.node').forEach(g=>g.classList.toggle('hot',+g.dataset.n===id));
 function grab(){act.kind='move';act.before=snap();held=act.id;hot(act.id);wake()}
 function drop(){clearTimeout(act?.timer);$('ghost').setAttribute('d','');hot(null);held=null;act=null}
-function finishMove(){undo.push(act.before);if(undo.length>100)undo.shift();redo=[];G.ex=false;dirty=true;drop();render();keep();wake()}
+const loosen=f=>G.e.forEach(e=>{if(e.r&&f(e)){e.p=[];delete e.r}});
+function finishMove(){undo.push(act.before);const id=act.id;loosen(e=>twins(id).some(i=>e.a===i||e.b===i));if(undo.length>100)undo.shift();redo=[];G.ex=false;dirty=true;drop();render();keep();wake()}
 svg.addEventListener('pointerdown',ev=>{
   if(ev.button)return;
   svg.setPointerCapture(ev.pointerId);ptr.set(ev.pointerId,[ev.clientX,ev.clientY]);
@@ -621,17 +623,49 @@ const syncSet=()=>{for(const i in sw)$(i).checked=!!opt[sw[i]];
   for(const[i,w,t]of[['wy',W('y'),'Me'],['wt',W('t'),'Them']]){$(i).className=w;$(i).textContent=`${t} (${(w==='y')!==!!opt.rev?'blue':'red'})`}};
 for(const i in sw)$(i).onchange=()=>{const k=sw[i];opt[k]=$(i).checked;
   if(opt[k]&&k==='straight')opt.curve=false;if(opt[k]&&k==='curve')opt.straight=false;
-  if(k==='wob'){vel.clear();if(opt.wob&&!calm)G.n.forEach(n=>vel.set(n.id,[Math.random()*8-4,Math.random()*8-4]));if(!opt.wob)keep()}
+  if(k==='wob'){vel.clear();if(opt.wob)loosen(()=>true);if(opt.wob&&!calm)G.n.forEach(n=>vel.set(n.id,[Math.random()*8-4,Math.random()*8-4]));if(!opt.wob)keep()}
   syncSet();store.set('chop.settings',opt);if(k==='next'&&tangled())change(untangle);else render();if(!$('pWin').hidden)verdict();wake()};
 
 /* ---------- Rearrange and Connect ---------- */
-const DX=190,DY=185;
-function lanes(e,i){ // a way through the gaps of the grid, for arrows that would run behind a circle
-  const a=node(e.a),b=node(e.b),dx=b.x-a.x,dy=b.y-a.y,D=dx*dx+dy*dy||1,o=(i%5-2)*6,down=dy>=-1?1:-1;
-  const y1=a.y+down*DY/2+o,y2=Math.abs(dy)<1?y1:b.y-down*DY/2+o,x=b.x+(dx>1||Math.abs(dx)<=1&&i%2?-1:1)*DX/2+o;
-  const p=Math.abs(dy)<1?[[a.x+Math.sign(dx)*40,y1],[b.x-Math.sign(dx)*40,y1]]:[...Math.abs(x-a.x)>DX*.6?[[a.x+Math.sign(x-a.x)*40,y1]]:[],[x,y1],[x,y2]];
-  e.p=p.map(([x,y])=>{x-=a.x;y-=a.y;return[+((x*dx+y*dy)/D).toFixed(4),+((y*dx-x*dy)/D).toFixed(4)]});delete e.c}
-const reroute=l=>l.forEach((e,i)=>{const a=node(e.a),b=node(e.b);e.p=[];delete e.c;if(blocker([a.x,a.y],[b.x,b.y],a,b))lanes(e,i)});
+const DX=190,DY=185,GAP=26;
+// Every arrow gets its own path: its own spot on both circles, its own track between two rows
+// and its own lane between two columns. Arrows can still cross, but never run along each other.
+function route(){
+  const big=Math.max(R,...G.n.map(rad)),at=new Map(G.n.map(n=>[n.id,{n,c:Math.round(n.x/DX),y:Math.round(n.y/DY),out:[],into:[]}]));
+  const cols=Math.max(...[...at.values()].map(q=>q.c))+1,rows=Math.max(...[...at.values()].map(q=>q.y))+1,cell=new Map([...at.values()].map(q=>[q.c+','+q.y,q]));
+  const lanes=Array.from({length:cols+1},()=>[]),W=G.e.map(e=>{const A=at.get(e.a),B=at.get(e.b),w={e,A,B,g:A.y,h:B.y-1};A.out.push(w);B.into.push(w);return w});
+  const slot=(all,lo,hi,room)=>{let i=0;while(all[i]?.some(([a,b])=>lo<b+room&&hi>a-room))i++;(all[i]||=[]).push([lo,hi]);return i};
+  for(const w of [...W].sort((p,q)=>Math.abs(p.g-p.h)-Math.abs(q.g-q.h)))if(w.g!==w.h){ // it passes other rows, so pick the nearest gap that is not crowded
+    const lo=Math.min(w.g,w.h),hi=Math.max(w.g,w.h);let best=null;
+    for(let c=0;c<=cols;c++){const busy=lanes[c].filter(l=>l.some(([a,b])=>lo<=b&&hi>=a)).length,cost=Math.abs(w.A.c+.5-c)+Math.abs(w.B.c+.5-c)+busy*.3;if(!best||cost<best.cost)best={c,cost}}
+    w.c=best.c;w.lane=slot(lanes[w.c],lo,hi,.5)}
+  // spots around each circle, ordered by where the arrows go so they do not cross at the circle
+  const toward=(q,w,end)=>w.c!==undefined?w.c-.5+(w.lane+1)/(lanes[w.c].length+2)*.5-q.c:w[end].c-q.c;
+  for(const q of at.values())for(const[l,end,odd]of[[q.out,'B',1],[q.into,'A',0]]){
+    if(!l.length)continue;
+    const other=cell.get(q.c+','+(q.y+(odd?1:-1))),facing=other&&(odd?other.into:other.out).length; // arrows of the circle above or below use the spots in between
+    l.forEach(w=>w.t=toward(q,w,end));l.sort((a,b)=>a.t-b.t);
+    const mid=l.findIndex(w=>w.c===undefined&&w.A.c===w.B.c),n=l.length,X=[];
+    if(mid>=0&&Math.max(mid,n-1-mid)<=3){l[mid].down=(l[mid].down||0)+1;l.forEach((w,i)=>X[i]=(i-mid)*GAP-(odd&&facing?Math.sign(i-mid)*GAP/2:0))}
+    else{const s=-(n-1)/2;l.forEach((w,i)=>X[i]=(s+i)*GAP);if(facing){const off=(((X[0]-(odd?GAP/2:0))%GAP)+GAP)%GAP;X.forEach((x,i)=>X[i]=x-off)}}
+    const turn=Math.min(22,76/Math.max(1,...X.map(x=>Math.abs(x)/GAP)));
+    l.forEach((w,i)=>w[odd?'from':'to']={x:X[i],a:X[i]/GAP*turn*Math.PI/180})}
+  // widths and heights that fit everything
+  const TR=16,half=Array(cols).fill(big+16);W.forEach(w=>{half[w.A.c]=Math.max(half[w.A.c],Math.abs(w.from.x)+14);half[w.B.c]=Math.max(half[w.B.c],Math.abs(w.to.x)+14)});
+  const left=[],cx=[];let x=0;for(let c=0;c<=cols;c++){left[c]=x;x+=lanes[c].length*TR;if(c<cols){cx[c]=x+half[c];x+=half[c]*2}}
+  const tracks=Array.from({length:rows+1},()=>[]);
+  for(const w of W){w.x1=cx[w.A.c]+w.from.x;w.x2=cx[w.B.c]+w.to.x;w.straight=w.down===2||w.c===undefined&&Math.abs(w.x1-w.x2)<1;if(w.c!==undefined)w.lx=left[w.c]+(w.lane+.5)*TR}
+  const seg=(g,a,b)=>slot(tracks[g+1],Math.min(a,b),Math.max(a,b),18);
+  for(const w of [...W].sort((p,q)=>Math.abs(p.x1-(p.lx??p.x2))-Math.abs(q.x1-(q.lx??q.x2))))if(!w.straight){if(w.c===undefined)w.t1=seg(w.g,w.x1,w.x2);else{w.t1=seg(w.g,w.x1,w.lx);w.t2=seg(w.h,w.lx,w.x2)}}
+  const fan=big+34,cy=[],top=[];let y=0;for(let g=0;g<=rows;g++){top[g]=y+(g?fan:0);y=top[g]+Math.max(1,tracks[g].length)*TR;if(g<rows){y+=fan+6;cy[g]=y}}
+  at.forEach(q=>{q.n.x=cx[q.c];q.n.y=cy[q.y]});
+  for(const w of W){const a=w.A.n,b=w.B.n,ra=rad(a)+18,rb=rad(b)+30,ty=(g,t)=>top[g+1]+(t+.5)*TR;
+    const p=[[a.x+Math.sin(w.from.a)*ra,a.y+Math.cos(w.from.a)*ra],[w.x1,a.y+fan-4]];
+    if(!w.straight){if(w.c===undefined)p.push([w.x1,ty(w.g,w.t1)],[w.x2,ty(w.g,w.t1)]);else p.push([w.x1,ty(w.g,w.t1)],[w.lx,ty(w.g,w.t1)],[w.lx,ty(w.h,w.t2)],[w.x2,ty(w.h,w.t2)])}
+    p.push([w.x2,b.y-fan],[b.x+Math.sin(w.to.a)*rb,b.y-Math.cos(w.to.a)*rb]);
+    const soft=[p[0]];for(let i=1;i<p.length-1;i++){const[o,q,z]=[p[i-1],p[i],p[i+1]],m=Math.min(7,dist(o,q)/2,dist(q,z)/2);if(m<.5)continue;const u=mix(q,o,m/dist(o,q)),v=mix(q,z,m/dist(q,z));soft.push(u,mix(mix(u,v,.5),q,.4),v)}soft.push(p[p.length-1]);
+    const dx=b.x-a.x,dy=b.y-a.y,D=dx*dx+dy*dy||1;delete w.e.c;w.e.r=1;w.e.p=soft.map(([x,y])=>{x-=a.x;y-=a.y;return[+((x*dx+y*dy)/D).toFixed(5),+((y*dx-x*dy)/D).toFixed(5)]})}}
+function neat(){gridUp();G.grid=true;number();route()}
 function gridUp(){ // every turn is a row and every circle sits in a column
   const U=[],of=new Map(); // twins stay side by side, so they move as one
   for(const n of G.n)if(!of.has(n.id)){const u={m:twins(n.id).map(node),out:[],near:[],row:0,x:0};u.w=u.m.length;U.push(u);u.m.forEach(q=>of.set(q.id,u))}
@@ -656,7 +690,7 @@ function gridUp(){ // every turn is a row and every circle sits in a column
 $('tidy').onclick=()=>{
   leaveEditor();sel=null;show();if(!G.n.length)return render();
   const wob=opt.wob;if(wob){opt.wob=false;vel.clear();syncSet();store.set('chop.settings',opt)}
-  change(()=>{gridUp();G.grid=true;number();reroute(G.e);said=wob?'Wobbly circles is off now, so the grid stays in place.':''});fit()};
+  change(()=>{neat();said=wob?'Wobbly circles is off now, so the grid stays in place.':''});fit()};
 $('link').onclick=()=>{
   leaveEditor();sel=null;show();if(!G.n.length)return render();
   const R={roll:opt.roll,spl:true,exc:true},was=snap(),later=redo;let added=0;
@@ -672,11 +706,11 @@ $('link').onclick=()=>{
     for(const a of L)for(const b of L)if(a!==b&&a.w!==b.w&&G.e.length<5000&&can(a,b,b.w)&&!twins(a.id).some(i=>twins(b.id).some(j=>have.has(i+'>'+j)))){
       const e={a:a.id,b:b.id,p:[]};G.e.push(e);fresh.push(e);if(a.nx?.length)also(a,b)}
     added=fresh.length;if(!added)return;
-    untangle();number();if(G.grid)reroute(fresh)};
+    untangle();if(G.grid&&!opt.wob)neat()};
   change(f);
   if(!added){undo.pop();redo=later;G=clean(JSON.parse(was));dirty=dirty&&!G.ex;said='Every possible move here is already connected.'}
   else said=`Added ${added} arrow${added>1?'s':''}.`;
-  render();keep();setTimeout(()=>{said='';if(!act)render()},5000)};
+  render();if(G.grid&&added)fit();keep();setTimeout(()=>{said='';if(!act)render()},5000)};
 
 /* ---------- every move, and who can force a win ----------
    A position here is [mover's hands, other player's hands]. */
@@ -727,32 +761,14 @@ function strategy(A,v,who){ // my one winning move each time, and every reply th
       :[...A.next[i]].sort((a,b)=>A.d[b]-A.d[a]); // their best reply, the one that lasts longest, comes first
     for(const j of go)E.push([k,visit(j,flipW(t))])}
   return{N:[...N.values()],E}}
-function arrange(N,E,tall){ // rows by turn, ordered to keep arrows from crossing; long arrows bend round the circles between
-  const at=new Map(N.map(n=>[n.k,n])),into=new Map(N.map(n=>[n.k,0]));E.forEach(([,b])=>into.set(b,into.get(b)+1));
-  N.forEach(n=>n.row=0);const q=N.filter(n=>!into.get(n.k));
-  while(q.length){const n=q.shift();for(const[a,b]of E)if(a===n.k){const m=at.get(b);m.row=Math.max(m.row,n.row+1);into.set(b,into.get(b)-1);if(!into.get(b))q.push(m)}}
-  const rows=[],put=n=>{(rows[n.row]||=[]).push(n);n.up=[];n.down=[];n.x=(rows[n.row].length-1)*140;n.w=n.k?140:56};
-  N.forEach(put);
-  const link=(a,b)=>{a.down.push(b);b.up.push(a)},ways=E.map(([a,b])=>{const A=at.get(a),B=at.get(b),mid=[];let p=A;for(let r=A.row+1;r<B.row;r++){const m={row:r};put(m);link(p,m);mid.push(m);p=m}link(p,B);return{a,b,mid}});
-  const mean=l=>l.reduce((s,n)=>s+n.x,0)/l.length;
-  const space=row=>{let x=0;row.forEach((n,i)=>{if(i)x+=(row[i-1].w+n.w)/2;n.at=x});const off=row.reduce((s,n)=>s+n.want-n.at,0)/row.length;row.forEach(n=>n.x=n.at+off);
-    for(let k=0;k<8;k++){row.forEach(n=>n.x+=(n.want-n.x)*.5);for(let i=1;i<row.length;i++){const g=(row[i-1].w+row[i].w)/2-(row[i].x-row[i-1].x);if(g>0){row[i-1].x-=g/2;row[i].x+=g/2}}}
-    for(let i=1;i<row.length;i++)row[i].x=Math.max(row[i].x,row[i-1].x+(row[i-1].w+row[i].w)/2)};
-  for(let k=0;k<24;k++){const dn=k%2===0;for(const row of dn?rows:[...rows].reverse()){row.forEach(n=>{const l=dn?n.up:n.down;n.want=l.length?mean(l):n.x});if(k<16)row.sort((a,b)=>a.want-b.want);space(row)}}
-  const xy=n=>tall?[n.x,n.row*185]:[n.row*185,n.x];
-  return{pos:new Map(N.map(n=>[n.k,xy(n)])),ways:ways.map(({a,b,mid})=>{
-    let p=[at.get(a),...mid,at.get(b)].map(xy);
-    if(mid.length)for(let k=0;k<2;k++)p=[p[0],...p.slice(1).flatMap((z,i)=>[mix(p[i],z,.25),mix(p[i],z,.75)]),p[p.length-1]]; // round the corners
-    const A=p[0],B=p[p.length-1],dx=B[0]-A[0],dy=B[1]-A[1],D=dx*dx+dy*dy;
-    return{a,b,p:(mid.length?thin(p.slice(1,-1),1):[]).map(([x,y])=>{x-=A[0];y-=A[1];return[+((x*dx+y*dy)/D).toFixed(4),+((y*dx-x*dy)/D).toFixed(4)]})}})}}
 $('makeWin').onclick=()=>{
   const A=solve(rules());if(!mineToWin(A,begin,first))return verdict();
-  const{N,E:links}=strategy(A,begin,first),L=arrange(N,links,innerHeight>innerWidth*.9),id=new Map(N.map((n,i)=>[n.k,i+1]));
-  opt.next=true;store.set('chop.settings',opt);syncSet();sel=null;show();
+  const{N,E:links}=strategy(A,begin,first),id=new Map(N.map((n,i)=>[n.k,i+1]));
+  opt.next=true;opt.wob=false;vel.clear();store.set('chop.settings',opt);syncSet();sel=null;show();
   change(()=>{G=clean({gen:true,code:G.code,n:N.map(n=>{
-    const q=uncode(n.i),v=n.t==='t'?q:pass(q),[x,y]=L.pos.get(n.k),over=!(v[0]+v[1]);
-    return{id:id.get(n.k),x,y,v:[0,1,2,3].map(i=>v[H(i)]),w:W(flipW(n.t)),e:over?E('win'):'',auto:over,set:true}}),
-    e:L.ways.map(z=>({a:id.get(z.a),b:id.get(z.b),p:z.p}))})});
+    const q=uncode(n.i),v=n.t==='t'?q:pass(q),over=!(v[0]+v[1]);
+    return{id:id.get(n.k),x:0,y:0,v:[0,1,2,3].map(i=>v[H(i)]),w:W(flipW(n.t)),e:over?E('win'):'',auto:over,set:true}}),
+    e:links.map(([a,b])=>({a:id.get(a),b:id.get(b),p:[]}))});neat()});
   fit()};
 
 /* ---------- All moves: every position on one map ----------
@@ -845,7 +861,7 @@ $('doSave').onclick=()=>job(async()=>{
   let taken=!!store.get('chop.save.'+code);
   if(db)try{const s=await limit(db.doc('graphs/'+code).get());taken||=s.exists;checked=s.exists||!s.metadata?.fromCache}catch{}
   if(taken&&!mine){over=code;$('doSave').textContent='Replace';return say(`${code} is already used. Press Replace to save over it, or type another code.`)}
-  const body=JSON.stringify({gen:G.gen,grid:G.grid,n:G.n,b:G.b,e:G.e.map(({a,b,p})=>({a,b,p}))}),was=snap();
+  const body=JSON.stringify({gen:G.gen,grid:G.grid,n:G.n,b:G.b,e:G.e.map(({a,b,p,r})=>({a,b,p,r}))}),was=snap();
   const here=store.set('chop.save.'+code,body);
   if(db&&(checked||mine))try{await limit(db.doc('graphs/'+code).set({graph:body}));up=true}catch{}
   if(!here&&!up)return say('Could not save. Check your connection and try again.');
