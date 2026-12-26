@@ -365,7 +365,27 @@ function shape(e){
   if(opt.straight){const o=G.e.some(q=>q.a===e.b&&q.b===e.a)?12/D:0;rel=[[0,o],[1,o]]}
   else if(opt.curve)rel=e.c||=curved(e.p);
   else rel=[[0,0],...e.p,[1,0]];
-  return even(rel.map(([t,s])=>[a.x+t*dx-s*dy,a.y+t*dy+s*dx]),40)}
+  const at=l=>l.map(([t,s])=>[a.x+t*dx-s*dy,a.y+t*dy+s*dx]),p=at(rel);
+  return even(G.gen?clear(p,opt.straight?p:at([[0,0],...e.p,[1,0]]),a,b):p,40)}
+function clear(p,route,a,b){ // the line as asked for if nothing is in the way, else the best way round
+  const hits=p=>p.slice(1).filter((q,i)=>blocker(p[i],q,a,b)).length;
+  if(!hits(p))return p;
+  let best=null;
+  for(const l of[route,[p[0],p[p.length-1]]]){let c=around(l,a,b);
+    if(opt.curve&&!c.bad)for(let k=0;k<2;k++){const z=[c.p[0],...c.p.slice(1).flatMap((q,i)=>[mix(c.p[i],q,.2),mix(c.p[i],q,.8)]),c.p[c.p.length-1]];if(hits(z))break;c={p:z,bad:0}}
+    if(!best||c.bad<best.bad)best=c;if(!best.bad)break}
+  return best.p}
+function blocker(p,q,a,b){ // the first circle this line would run behind
+  const dx=q[0]-p[0],dy=q[1]-p[1],D=dx*dx+dy*dy||1;let best=2,hit=null;
+  for(const n of G.n){if(n===a||n===b)continue;const t=Math.max(0,Math.min(1,((n.x-p[0])*dx+(n.y-p[1])*dy)/D)),r=rad(n)+9,x=p[0]+t*dx-n.x,y=p[1]+t*dy-n.y;
+    if(t<best&&x*x+y*y<r*r){best=t;hit=n}}
+  return hit}
+function around(p,a,b){ // keep the line, but step round any circle in the way so it never looks like that circle's arrow
+  const go=(p,q,left)=>{const n=blocker(p,q,a,b);if(!n)return{l:[q],bad:0};if(!left)return{l:[q],bad:1};
+    const D=dist(p,q)||1,u=[(q[0]-p[0])/D,(q[1]-p[1])/D],side=(p[0]-n.x)*-u[1]+(p[1]-n.y)*u[0]>=0?1:-1,far=rad(n)+22;let best=null;
+    for(const k of[side,-side]){const w=[n.x-u[1]*far*k,n.y+u[0]*far*k],A=go(p,w,left-1),B=go(w,q,left-1),c={l:[...A.l,...B.l],bad:A.bad+B.bad};if(!best||c.bad<best.bad)best=c;if(!best.bad)break}
+    return best};
+  const all=p.slice(1).map((q,i)=>go(p[i],q,4));return{p:[p[0],...all.flatMap(g=>g.l)],bad:all.reduce((n,g)=>n+g.bad,0)}}
 function leave(p,c,r){ // drop the bit of the line that sits inside a circle
   const i=p.findIndex(q=>dist(q,c)>r);if(i<1)return i?[]:p;
   let lo=0,hi=1;for(let k=0;k<10;k++){const m=(lo+hi)/2;dist(mix(p[i-1],p[i],m),c)>r?hi=m:lo=m}
@@ -385,6 +405,8 @@ function arrow(e){
   return{l:line(body),hit:line(p),h:line([tip,[back[0]-uy*w,back[1]+ux*w],[back[0]+uy*w,back[1]-ux*w]])+'Z'}}
 
 /* ---------- drawing ---------- */
+// in an always-win graph a circle takes the color of whoever moves next, so blue circles are my turn and have one arrow
+const byTurn=n=>G.gen&&opt.next&&!n.e, tint=n=>byTurn(n)?flipW(n.w):n.w;
 const who=n=>W(n.w)==='y'?'my':'their';
 function render(){
   const f=document.activeElement,fk=f?.dataset?.n?`[data-n="${f.dataset.n}"]`:null;
@@ -392,7 +414,7 @@ function render(){
   $('nums').innerHTML=G.e.map(e=>e.no?bead(0,0,11,e.no):'<g/>').join('');
   $('edges').innerHTML=G.e.map((e,i)=>`<g class="edge${sel?.t==='e'&&sel.i===i?' on':''}" data-e="${i}" tabindex="0" role="button" aria-label="Arrow"><path class="hit"/><path class="l"/><path class="h"/></g>`).join('');
   $('bonds').innerHTML=G.b.map(()=>'<path/>').join('');
-  $('nodes').innerHTML=G.n.map(n=>{const c=n.w==='y'?'var(--you)':'var(--them)',r=rad(n),dx=n.pic?34:20,dy=n.pic?30:22,v=[0,1,2,3].map(i=>n.v[H(i)]),end=E(n.e),ms=shown(n);
+  $('nodes').innerHTML=G.n.map(n=>{const c=tint(n)==='y'?'var(--you)':'var(--them)',r=rad(n),dx=n.pic?34:20,dy=n.pic?30:22,v=[0,1,2,3].map(i=>n.v[H(i)]),end=E(n.e),ms=shown(n);
     return `<g class="node${sel?.t==='n'&&sel.id===n.id?' on':''}" data-n="${n.id}" tabindex="0" role="button" aria-label="After ${who(n)} move: them ${v[0]} and ${v[1]}, me ${v[2]} and ${v[3]}${ms.length?(opt.next?', next: ':', ')+ms.map((m,i)=>(opt.next&&n.nos?.[i]?n.nos[i].join(' and ')+', ':'')+tell(m)).join(' or '):''}${end?', I '+end:''}"><g class="jelly"><circle class="ring" r="${r+8}"/><circle class="disc" r="${r}" fill="${c}"/><path d="M${2-r} 0A${r-2} ${r-2} 0 0 1 ${r-2} 0Z" fill="#000" opacity=".22"/><path d="M0 ${8-r}V${r-8}M${4-r} 0H${r-4}" stroke="#fff" stroke-opacity=".3" stroke-width="2"/><g class="in"${n.pic?` transform="scale(${n.s})"`:''}>${v.map((q,i)=>`<text class="num" x="${i&1?dx:-dx}" y="${(i<2?-dy:dy)+7.5}">${q}</text>`).join('')}${n.pic||ms.map(inner).join('')}</g></g>${end?`<g class="tag"><rect x="-34" y="${r-6}" width="68" height="26" rx="13"/><text y="${r+12}">I ${end}</text></g>`:''}</g>`}).join('');
   if(fk)document.querySelector(fk)?.focus({preventScroll:true});
   $('undo').disabled=!undo.length;$('redo').disabled=!redo.length;
@@ -553,11 +575,11 @@ function pickMove(n,id){
   if(id[0]==='a'){const t=H(+id[1]),me=H(2+ +id[2]);return(t&2)===o?{k:'add',f:t,t:me}:{k:'add',f:me,t}}
   return id==='ex'?{k:'swap',f:o,t:o+1}:id==='sp0'?{k:'split',f:o,t:o+1}:{k:'split',f:o+1,t:o}}
 function editor(){const n=node(sel.id);if(!n)return;
-  $('hands').style.setProperty('--c',n.w==='y'?'var(--you)':'var(--them)');
+  $('hands').style.setProperty('--c',tint(n)==='y'?'var(--you)':'var(--them)');
   for(let i=0;i<4;i++)$('v'+i).textContent=n.v[H(i)];
-  $('wy').setAttribute('aria-pressed',W(n.w)==='y');$('wt').setAttribute('aria-pressed',W(n.w)==='t');
+  $('wy').setAttribute('aria-pressed',W(tint(n))==='y');$('wt').setAttribute('aria-pressed',W(tint(n))==='t');
   for(const e of['','win','lose'])$('e'+(e||0)).setAttribute('aria-pressed',E(n.e)===e);
-  $('whoHead').textContent=opt.next?'Circle color':'Who made this move?';$('moveHead').textContent=opt.next?'What is the next move?':'What was the move?';
+  $('whoHead').textContent=byTurn(n)?'Whose turn is it?':opt.next?'Circle color':'Who made this move?';$('moveHead').textContent=opt.next?'What is the next move?':'What was the move?';
   const max=room(n);$('many').hidden=max<2;$('many').textContent=`This goes to ${max} circles, so you can pick ${max}.`;
   const on=picked(n).map(key);
   for(const id of PICKS){const m=pickMove(n,id),b=$(id),side=m.k!=='add',y=H(m.f)<2?-22:22;
@@ -569,7 +591,7 @@ for(let i=0;i<4;i++)for(const[k,d]of[['m',4],['p',1]])$(k+i).onclick=()=>edit(n=
   n.v[H(i)]=(n.v[H(i)]+d)%5; // five fingers means the hand is out, so 4 goes round to 0
   const e=n.v[0]+n.v[1]===0?'win':n.v[2]+n.v[3]===0?'lose':'';
   if(e){n.e=e;n.auto=true}else if(n.auto){n.e='';n.auto=false}});
-$('wy').onclick=()=>edit(n=>{paint(n,W('y'));n.set=true});$('wt').onclick=()=>edit(n=>{paint(n,W('t'));n.set=true});
+$('wy').onclick=()=>edit(n=>{paint(n,byTurn(n)?W('t'):W('y'));n.set=true});$('wt').onclick=()=>edit(n=>{paint(n,byTurn(n)?W('y'):W('t'));n.set=true});
 for(const e of['','win','lose'])$('e'+(e||0)).onclick=()=>edit(n=>{n.e=E(e);n.auto=false});
 for(const id of PICKS)$(id).onclick=()=>edit(n=>{
   const m=pickMove(n,id),now=picked(n),off=now.some(q=>key(q)===key(m)),max=room(n);
