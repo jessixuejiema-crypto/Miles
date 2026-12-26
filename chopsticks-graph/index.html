@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Chopsticks graph</title>
-<meta name="claude:search" content="A graphing tool for Chopsticks, the finger-counting hand game. Each position is a blue or red circle holding a 2x2 grid of finger counts and a small arrow showing the move made, and two different moves into one position become twin circles joined by a line; you swipe between circles to draw arrows, mark wins and losses, and save with a four-letter code. It can also map all 1,250 positions and generate an always-win strategy graph. Bold yellow canvas with a game tree on it. Also called a chopsticks game tree, move map or state diagram maker.">
+<meta name="claude:search" content="A graphing tool for Chopsticks, the finger-counting hand game. Each position is a blue or red circle holding a 2x2 grid of finger counts and a small arrow showing the move made, and two different moves into one position become twin circles joined by a line; you swipe between circles to draw arrows, mark wins and losses, and save with a four-letter code. It can also map all 1,250 positions and generate an always-win strategy graph, sort circles into a grid by turn, and connect every possible move. Bold yellow canvas with a game tree on it. Also called a chopsticks game tree, move map or state diagram maker.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;700;800&display=swap">
 <style>
@@ -23,7 +23,7 @@ button svg{display:block;margin:auto;width:22px;height:22px;fill:none;stroke:cur
 .main{background:var(--btn);color:var(--onbtn);font-weight:700}
 header,footer{position:absolute;left:0;right:0;display:flex;gap:8px;align-items:center;padding:12px 16px;pointer-events:none}
 header>*,footer>*{pointer-events:auto}
-header{top:0}footer{bottom:0;justify-content:center;flex-wrap:wrap}.gen{display:flex;gap:8px}
+header{top:0}footer{bottom:0;justify-content:center;flex-wrap:wrap}.gen{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
 h1{font-size:20px;line-height:1.05;font-weight:800;margin:0;flex:1;pointer-events:none}
 header button{padding:0 11px}
 .seg{display:flex;background:var(--card);border-radius:14px}
@@ -113,7 +113,7 @@ label.set input:checked{background:#1d5bf0}label.set input:checked::after{left:2
  <div class="seg" role="group" aria-label="What swiping a circle does"><button id="tDraw">Arrow</button><button id="tMove">Move</button></div>
  <button id="add" class="main">Add move</button>
  <button id="fit" aria-label="Show the whole graph"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
- <div class="gen"><button id="allBtn">All moves</button><button id="winBtn">Always win</button></div>
+ <div class="gen"><button id="tidy">Rearrange</button><button id="link">Connect</button><button id="allBtn">All moves</button><button id="winBtn">Always win</button></div>
 </footer>
 
 <section class="panel" id="pNode" hidden aria-label="Edit move">
@@ -325,12 +325,13 @@ function clean(g){
   // an older save kept one picked move and worked out the rest
   for(const a of Array.isArray(g?.n)?g.n:[])if(a.nx?.k){const o=n.find(q=>q.id===(num(a.id)|0));for(const q of e)if(q.a===o.id)also(o,n.find(c=>c.id===q.b))}
   const b=(Array.isArray(g?.b)?g.b:[]).slice(0,2000).filter(q=>Array.isArray(q)&&q[0]!==q[1]&&ids.has(q[0])&&ids.has(q[1])).map(q=>[q[0],q[1]]);
-  return {n,e,b,gen:!!g?.gen,code:/^[A-Z]{4}$/.test(g?.code)?g.code:'',ex:!!g?.ex};
+  return {n,e,b,gen:!!g?.gen,grid:!!g?.grid,code:/^[A-Z]{4}$/.test(g?.code)?g.code:'',ex:!!g?.ex};
 }
 const snap=()=>JSON.stringify(G);
 const keep=()=>store.set('chop.draft',G);
-function change(f){undo.push(snap());if(undo.length>100)undo.shift();redo=[];f();G.ex=false;dirty=true;render();keep();wake()}
-function travel(from,to){if(!from.length)return;to.push(snap());const code=G.code;G=clean(JSON.parse(from.pop()));G.code=code;dirty=true;if(sel?.t==='n'&&!node(sel.id)||sel?.t==='e')close();render();keep();wake()}
+let said='';
+function change(f){undo.push(snap());if(undo.length>100)undo.shift();redo=[];said='';f();G.ex=false;dirty=true;render();keep();wake()}
+function travel(from,to){if(!from.length)return;to.push(snap());const code=G.code,grid=G.grid;said='';G=clean(JSON.parse(from.pop()));G.code=code;dirty=true;if(sel?.t==='n'&&!node(sel.id)||sel?.t==='e')close();render();if(G.grid!==grid)fit();keep();wake()}
 
 function example(){
   const tall=innerHeight>innerWidth*.9;
@@ -366,7 +367,7 @@ function shape(e){
   else if(opt.curve)rel=e.c||=curved(e.p);
   else rel=[[0,0],...e.p,[1,0]];
   const at=l=>l.map(([t,s])=>[a.x+t*dx-s*dy,a.y+t*dy+s*dx]),p=at(rel);
-  return even(G.gen?clear(p,opt.straight?p:at([[0,0],...e.p,[1,0]]),a,b):p,40)}
+  return even(G.gen||G.grid?clear(p,opt.straight&&!G.grid?p:at([[0,0],...e.p,[1,0]]),a,b):p,40)}
 function clear(p,route,a,b){ // the line as asked for if nothing is in the way, else the best way round
   const hits=p=>p.slice(1).filter((q,i)=>blocker(p[i],q,a,b)).length;
   if(!hits(p))return p;
@@ -420,7 +421,7 @@ function render(){
   $('undo').disabled=!undo.length;$('redo').disabled=!redo.length;
   $('tDraw').setAttribute('aria-pressed',tool==='draw');$('tMove').setAttribute('aria-pressed',tool==='move');
   $('own').hidden=!G.ex;$('note').hidden=sel?.t==='n';
-  $('noteText').textContent=G.ex?'This is an example game.':!G.n.length?'Press Add move to plot your first circle.':G.n.length>1&&!G.e.length?'Swipe from one circle to another to add an arrow.':'';
+  $('noteText').textContent=said||(G.ex?'This is an example game.':!G.n.length?'Press Add move to plot your first circle.':G.n.length>1&&!G.e.length?'Swipe from one circle to another to add an arrow.':'');
   place();if(sel?.t==='n')editor();
 }
 function look(){
@@ -611,7 +612,7 @@ $('add').onclick=()=>{
 $('undo').onclick=()=>travel(undo,redo);$('redo').onclick=()=>travel(redo,undo);
 $('tDraw').onclick=()=>{tool='draw';render()};$('tMove').onclick=()=>{tool='move';render()};
 $('fit').onclick=fit;
-const blank=()=>{sel=null;show();change(()=>{G.n=[];G.e=[];G.b=[];G.gen=false;G.code=''});fit()};
+const blank=()=>{sel=null;show();change(()=>{G.n=[];G.e=[];G.b=[];G.gen=G.grid=false;G.code=''});fit()};
 $('own').onclick=blank;$('clear').onclick=blank;
 $('setBtn').onclick=()=>{leaveEditor();sel=null;show('pSet');render()};
 const sw={sWob:'wob',sSmall:'small',sStraight:'straight',sCurve:'curve',sNext:'next',sRev:'rev',sNam:'nam',sBack:'back',sYel:'yel',sLab:'lab',sCir:'cir',sRol:'roll',wRol:'roll',wSpl:'spl',wExc:'exc'};
@@ -622,6 +623,60 @@ for(const i in sw)$(i).onchange=()=>{const k=sw[i];opt[k]=$(i).checked;
   if(opt[k]&&k==='straight')opt.curve=false;if(opt[k]&&k==='curve')opt.straight=false;
   if(k==='wob'){vel.clear();if(opt.wob&&!calm)G.n.forEach(n=>vel.set(n.id,[Math.random()*8-4,Math.random()*8-4]));if(!opt.wob)keep()}
   syncSet();store.set('chop.settings',opt);if(k==='next'&&tangled())change(untangle);else render();if(!$('pWin').hidden)verdict();wake()};
+
+/* ---------- Rearrange and Connect ---------- */
+const DX=190,DY=185;
+function lanes(e,i){ // a way through the gaps of the grid, for arrows that would run behind a circle
+  const a=node(e.a),b=node(e.b),dx=b.x-a.x,dy=b.y-a.y,D=dx*dx+dy*dy||1,o=(i%5-2)*6,down=dy>=-1?1:-1;
+  const y1=a.y+down*DY/2+o,y2=Math.abs(dy)<1?y1:b.y-down*DY/2+o,x=b.x+(dx>1||Math.abs(dx)<=1&&i%2?-1:1)*DX/2+o;
+  const p=Math.abs(dy)<1?[[a.x+Math.sign(dx)*40,y1],[b.x-Math.sign(dx)*40,y1]]:[...Math.abs(x-a.x)>DX*.6?[[a.x+Math.sign(x-a.x)*40,y1]]:[],[x,y1],[x,y2]];
+  e.p=p.map(([x,y])=>{x-=a.x;y-=a.y;return[+((x*dx+y*dy)/D).toFixed(4),+((y*dx-x*dy)/D).toFixed(4)]});delete e.c}
+const reroute=l=>l.forEach((e,i)=>{const a=node(e.a),b=node(e.b);e.p=[];delete e.c;if(blocker([a.x,a.y],[b.x,b.y],a,b))lanes(e,i)});
+function gridUp(){ // every turn is a row and every circle sits in a column
+  const U=[],of=new Map(); // twins stay side by side, so they move as one
+  for(const n of G.n)if(!of.has(n.id)){const u={m:twins(n.id).map(node),out:[],near:[],row:0,x:0};u.w=u.m.length;U.push(u);u.m.forEach(q=>of.set(q.id,u))}
+  for(const e of G.e){const a=of.get(e.a),b=of.get(e.b);if(a!==b&&!a.out.includes(b)){a.out.push(b);a.near.push(b);b.near.push(a);b.fed=true}}
+  const on=U.filter(u=>u.near.length),state=new Map(),order=[]; // arrows that loop back to an earlier turn do not count
+  const walk=r=>{const st=[[r,0]];state.set(r,1);while(st.length){const t=st[st.length-1],u=t[0];if(t[1]<u.out.length){const v=u.out[t[1]++];if(!state.has(v)){state.set(v,1);st.push([v,0])}else if(state.get(v)===1)(u.loop||=new Set()).add(v)}else{state.set(u,2);order.push(u);st.pop()}}};
+  const roots=[...on.filter(u=>!u.fed),...on];roots.forEach(u=>state.has(u)||walk(u));order.reverse();
+  const lead=order[0]?.m[0].w;order.forEach(u=>{if(!u.fed&&u.m[0].w!==lead)u.row=1}); // each row is one player's turn
+  for(const u of order)for(const v of u.out)if(!u.loop?.has(v))v.row=Math.max(v.row,u.row+1);
+  const rows=[];order.forEach(u=>(rows[u.row]||=[]).push(u));for(let i=0;i<rows.length;i++)rows[i]||=[];
+  const C=Math.max(1,...rows.map(l=>l.reduce((n,u)=>n+u.w,0)));
+  const seat=l=>{ // keep the order, and give each one the free column closest to where it wants to be
+    const total=l.reduce((n,u)=>n+u.w,0),slack=C-total,back=[];let best=Array(slack+1).fill(0),used=0;
+    for(const u of l){const now=[],from=[];let m=Infinity,k=0;for(let s=0;s<=slack;s++){if(best[s]<m){m=best[s];k=s}now[s]=m+(used+s+(u.w-1)/2-u.want)**2;from[s]=k}best=now;back.push(from);used+=u.w}
+    let s=best.indexOf(Math.min(...best));for(let i=l.length-1;i>=0;i--){used-=l[i].w;l[i].c=used+s;l[i].x=l[i].c+(l[i].w-1)/2;s=back[i][s]}};
+  rows.forEach(l=>{l.forEach(u=>u.want=(C-1)/2);seat(l)});
+  for(let k=0;k<20;k++)for(const l of k%2?[...rows].reverse():rows){for(const u of l){const q=u.near.filter(v=>k%2?v.row>u.row:v.row<u.row),z=q.length?q:u.near;u.want=z.reduce((n,v)=>n+v.x,0)/z.length}l.sort((a,b)=>a.want-b.want);seat(l)}
+  rows.forEach((l,y)=>l.forEach(u=>u.m.forEach((n,i)=>{n.x=(u.c+i)*DX;n.y=y*DY})));
+  // circles with no arrows go in a block underneath
+  const off=U.filter(u=>!u.near.length),wide=Math.max(C>1?C:0,Math.ceil(Math.sqrt(off.length)));let x=0,y=rows.length;
+  for(const u of off){if(x&&x+u.w>wide){x=0;y++}u.m.forEach((n,i)=>{n.x=(x+i)*DX;n.y=y*DY});x+=u.w}}
+$('tidy').onclick=()=>{
+  leaveEditor();sel=null;show();if(!G.n.length)return render();
+  const wob=opt.wob;if(wob){opt.wob=false;vel.clear();syncSet();store.set('chop.settings',opt)}
+  change(()=>{gridUp();G.grid=true;number();reroute(G.e);said=wob?'Wobbly circles is off now, so the grid stays in place.':''});fit()};
+$('link').onclick=()=>{
+  leaveEditor();sel=null;show();if(!G.n.length)return render();
+  const R={roll:opt.roll,spl:true,exc:true},was=snap(),later=redo;let added=0;
+  const can=(a,b,w)=>!a.e&&legal(w==='t'?a.v:pass(a.v),R).some(q=>(w==='t'?q:pass(q))+''===b.v+'');
+  const f=()=>{
+    const seen=new Set(),L=G.n.filter(n=>!seen.has(n.id)&&twins(n.id).forEach(i=>seen.add(i))===undefined); // one circle stands for its twins
+    const free=n=>!n.set&&twins(n.id).every(i=>!G.e.some(e=>e.a===i||e.b===i));
+    // circles nobody has colored yet take the color that fits the game
+    const loose=new Set(L.filter(free)),todo=L.filter(n=>!loose.has(n));
+    while(todo.length||loose.size){if(!todo.length){const n=[...loose][0];loose.delete(n);todo.push(n)}
+      const a=todo.shift(),w=flipW(a.w);for(const b of[...loose])if(can(a,b,w)||can(b,a,a.w)){twins(b.id).forEach(i=>paint(node(i),w));loose.delete(b);todo.push(b)}}
+    const have=new Set(G.e.map(e=>e.a+'>'+e.b)),fresh=[];
+    for(const a of L)for(const b of L)if(a!==b&&a.w!==b.w&&G.e.length<5000&&can(a,b,b.w)&&!twins(a.id).some(i=>twins(b.id).some(j=>have.has(i+'>'+j)))){
+      const e={a:a.id,b:b.id,p:[]};G.e.push(e);fresh.push(e);if(a.nx?.length)also(a,b)}
+    added=fresh.length;if(!added)return;
+    untangle();number();if(G.grid)reroute(fresh)};
+  change(f);
+  if(!added){undo.pop();redo=later;G=clean(JSON.parse(was));dirty=dirty&&!G.ex;said='Every possible move here is already connected.'}
+  else said=`Added ${added} arrow${added>1?'s':''}.`;
+  render();keep();setTimeout(()=>{said='';if(!act)render()},5000)};
 
 /* ---------- every move, and who can force a win ----------
    A position here is [mover's hands, other player's hands]. */
@@ -790,7 +845,7 @@ $('doSave').onclick=()=>job(async()=>{
   let taken=!!store.get('chop.save.'+code);
   if(db)try{const s=await limit(db.doc('graphs/'+code).get());taken||=s.exists;checked=s.exists||!s.metadata?.fromCache}catch{}
   if(taken&&!mine){over=code;$('doSave').textContent='Replace';return say(`${code} is already used. Press Replace to save over it, or type another code.`)}
-  const body=JSON.stringify({gen:G.gen,n:G.n,b:G.b,e:G.e.map(({a,b,p})=>({a,b,p}))}),was=snap();
+  const body=JSON.stringify({gen:G.gen,grid:G.grid,n:G.n,b:G.b,e:G.e.map(({a,b,p})=>({a,b,p}))}),was=snap();
   const here=store.set('chop.save.'+code,body);
   if(db&&(checked||mine))try{await limit(db.doc('graphs/'+code).set({graph:body}));up=true}catch{}
   if(!here&&!up)return say('Could not save. Check your connection and try again.');
