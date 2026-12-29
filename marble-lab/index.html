@@ -1,0 +1,744 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Marble run builder</title>
+<meta name="claude:search" content="A 3D marble run builder and physics sandbox. Add platforms, blocks, slopes, pyramids, cylinders, arches, curved tracks, underground holes, fans, air zones and mover triggers, then move, turn, resize or reshape them with red, green and blue handles. Press Play and marbles roll, collide and race to the goal. Sunny yellow ground under a turquoise sky.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600&display=swap">
+<style>
+:root{--ink:#2a2230;--soft:#6d6373;--paper:#fff;--line:#e6dfe2;--tint:#fff3d6;--go:#e4412f;--x:#d92d3a;--y:#1f8a3b;--z:#2459dd;--sky:#8fdad4}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{color-scheme:light;background:var(--sky);color:var(--ink);font:400 16px/1.4 Fredoka,"Trebuchet MS",system-ui,sans-serif;overflow:hidden;overscroll-behavior:none}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:var(--paper);border-radius:10px;min-height:44px;padding:0 14px;touch-action:manipulation}
+button:hover{background:var(--tint)}button:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:3px solid var(--z);outline-offset:2px}
+button[aria-pressed=true]{background:var(--ink);color:#fff;border-color:var(--ink)}
+.go{background:var(--go);border-color:var(--go);color:#fff;font-weight:600}.go:hover{background:#c5321f}
+[hidden]{display:none!important}
+h1{font-size:21px;font-weight:600;margin:0;line-height:1.05;white-space:nowrap}
+h2{font-size:18px;font-weight:600;margin:0}h3{font-size:15px;font-weight:600;margin:14px 0 4px}
+p{margin:6px 0;color:var(--soft);font-size:14px}
+#app{height:100%;display:grid;grid-template:auto minmax(0,1fr)/212px minmax(0,1fr) 296px;grid-template-areas:"top top top" "pal stage side"}
+#app.playing{grid-template-columns:0 minmax(0,1fr) 296px}
+header{grid-area:top;background:var(--paper);display:flex;gap:8px;align-items:center;padding:8px 16px;border-bottom:1px solid var(--line)}
+header .sp{flex:1}
+#wname{color:var(--soft);font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#pal{grid-area:pal;background:var(--paper);overflow:auto;padding:12px;border-right:1px solid var(--line)}
+#pal h2{font-size:15px;margin:2px 0 8px}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px}
+.tile{position:relative}
+.tile>button:first-child{width:100%;height:auto;padding:4px 4px 7px;display:grid;justify-items:center;font-size:14px;line-height:1.15;background:#d8f3f0;border-color:transparent;overflow-wrap:anywhere}
+.tile>button:first-child:hover{background:#bdeae5}
+.tile img{width:72px;height:60px;object-fit:contain;display:block}
+.tile .x{position:absolute;right:0;top:0;min-height:30px;width:30px;padding:0;border-radius:0 10px 0 10px;font-size:15px}
+#stage{grid-area:stage;position:relative;overflow:hidden}
+#stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#side{grid-area:side;background:var(--paper);overflow:auto;padding:14px 16px 24px;border-left:1px solid var(--line)}
+.bar{position:absolute;left:12px;top:12px;display:flex;flex-wrap:wrap;gap:6px;max-width:calc(100% - 24px)}
+.bar button{min-height:40px;padding:0 12px}
+#pad{position:absolute;left:12px;bottom:12px;display:grid;grid-template-columns:repeat(4,58px);grid-template-rows:50px 50px;gap:5px}
+#pad button{padding:2px;color:#fff;border:0;font-size:13px;line-height:1.1;display:grid;place-items:center;align-content:center}
+#pad svg{width:18px;height:18px}
+#pad [data-a=x]{background:var(--x)}#pad [data-a=y]{background:var(--y)}#pad [data-a=z]{background:var(--z)}
+#hint{position:absolute;right:12px;bottom:12px;max-width:min(300px,calc(100% - 290px));background:var(--ink);color:#fff;border-radius:10px;padding:8px 12px;font-size:14px}
+#hud{position:absolute;left:12px;top:12px;display:flex;flex-wrap:wrap;gap:6px 18px;background:var(--paper);border-radius:12px;padding:8px 16px;font-size:15px;font-variant-numeric:tabular-nums}
+#hud b{font-weight:600;font-size:20px;margin-right:4px}
+#toast{position:absolute;left:50%;top:76px;transform:translateX(-50%);background:var(--go);color:#fff;font-weight:600;font-size:18px;border-radius:12px;padding:10px 20px;text-align:center;width:max-content;max-width:90%}
+#load{position:absolute;inset:0;display:grid;place-content:center;text-align:center;padding:24px;font-size:20px;font-weight:500}
+.row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:8px;align-items:center;margin:7px 0;font-size:15px}
+.row output{color:var(--soft);font-size:14px}
+input[type=number],input[type=text],select,textarea{width:100%;border:1px solid #b9afb6;border-radius:8px;background:#fff;min-height:40px;padding:4px 8px;font-size:16px}
+input[type=range]{width:100%;accent-color:var(--go);height:32px}
+input[type=color]{width:100%;height:40px;padding:3px;border:1px solid #b9afb6;border-radius:8px;background:#fff}
+input[type=checkbox]{width:24px;height:24px;accent-color:var(--go);justify-self:start}
+.v3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.v3 label{font-size:13px;font-weight:600}.v3 input{padding:4px 5px}
+.v3 label:nth-child(1){color:var(--x)}.v3 label:nth-child(2){color:var(--y)}.v3 label:nth-child(3){color:var(--z)}.v3 input{color:var(--ink);font-weight:400}
+.acts{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}.acts button{flex:1 1 auto;padding:0 10px;font-size:15px}
+.list button{width:100%;text-align:left;margin-bottom:5px;display:flex;align-items:center;gap:8px}
+.list i{width:16px;height:16px;border-radius:5px;flex:none}
+dialog{border:0;border-radius:18px;padding:20px;width:min(760px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;color:var(--ink);background:var(--paper)}
+dialog::backdrop{background:#2a2230a6}
+.dh{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:8px}
+.saved{display:flex;gap:6px;margin:6px 0}.saved button:first-child{flex:1;text-align:left;overflow:hidden;text-overflow:ellipsis}
+#sed{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:18px}
+#draw{width:100%;aspect-ratio:1;background:#d8f3f0;border-radius:12px;touch-action:none;display:block}
+@media(max-width:1000px){
+#app.playing{grid-template-columns:minmax(0,1fr)}
+#app{grid-template:auto minmax(0,1fr) auto auto/minmax(0,1fr);grid-template-areas:"top" "stage" "pal" "side"}
+#pal{display:flex;gap:8px;overflow-x:auto;border:0;border-top:1px solid var(--line);padding:8px 12px}#pal h2{display:none}
+.tiles{display:flex;margin:0;flex:none}.tile{width:82px;flex:none}.tile img{width:56px;height:44px}
+#side{border:0;border-top:1px solid var(--line);max-height:32vh;padding-top:10px}
+#side.idle{display:none}}
+@media(max-width:620px){
+.playing #undo,.playing #redo{display:none}
+header{padding:6px 10px;gap:5px}header button{padding:0 9px;font-size:15px}h1{font-size:16px;white-space:normal}#wname{display:none}
+#hint{display:none}.bar{left:8px;top:8px}.bar button{padding:0 9px;font-size:14px}#pad{left:8px;bottom:8px;grid-template-columns:repeat(4,50px);grid-template-rows:44px 44px}
+#pad button{min-height:44px}#sed{grid-template-columns:minmax(0,1fr)}}
+</style>
+<script type="importmap">
+{"imports":{
+"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js",
+"three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/",
+"three-mesh-bvh":"https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.9.1/build/index.module.js",
+"three-bvh-csg":"https://cdn.jsdelivr.net/npm/three-bvh-csg@0.0.17/build/index.module.js"}}
+</script>
+</head>
+<body>
+<div id="app">
+<header>
+  <h1>Marble run builder</h1><span id="wname"></span><span class="sp"></span>
+  <button id="undo" aria-label="Undo">Undo</button><button id="redo" aria-label="Redo">Redo</button>
+  <button id="worlds">Worlds</button>
+  <button id="play" class="go">Play</button><button id="stop" hidden>Stop</button>
+</header>
+<nav id="pal" aria-label="Objects to add"></nav>
+<main id="stage">
+  <div id="load">Loading the 3D engine…</div>
+  <div class="bar" id="modes" hidden>
+    <button data-m="translate" aria-pressed="true">Move</button><button data-m="rotate" aria-pressed="false">Turn</button><button data-m="scale" aria-pressed="false">Resize</button><button data-m="verts" aria-pressed="false">Corners</button>
+    <button id="snap" aria-pressed="true">Snap</button><button id="xray" aria-pressed="false">See underground</button>
+  </div>
+  <div id="hud" hidden></div>
+  <div id="toast" role="status" hidden></div>
+  <div id="pad" hidden></div>
+  <div id="hint" hidden></div>
+</main>
+<aside id="side" class="idle" aria-label="Settings"></aside>
+</div>
+
+<dialog id="dworlds"><div class="dh"><h2>Worlds</h2><button data-close>Close</button></div>
+  <label for="wn">Name</label>
+  <div class="saved"><input type="text" id="wn" maxlength="40"><button id="wsave" class="go">Save world</button></div>
+  <h3>Saved in this browser</h3><div id="wlist"></div>
+  <div class="acts"><button id="wnew">New empty world</button><button id="wex">Open the example</button></div>
+  <h3>Move a world to another device</h3>
+  <p>Copy the code or save a file. To open one, paste its code here or choose the file.</p>
+  <textarea id="wcode" rows="3" aria-label="World code" spellcheck="false"></textarea>
+  <div class="acts"><button id="wcopy">Copy code</button><button id="wload">Open pasted code</button><button id="wfile">Save file</button><button id="wpick">Choose file</button></div>
+  <input type="file" id="wf" accept=".json,.txt,application/json" hidden><p id="wmsg" role="status"></p>
+</dialog>
+
+<dialog id="dshape"><div class="dh"><h2>Draw a shape</h2><button data-close>Close</button></div>
+  <div id="sed"><div><svg id="draw" viewBox="-5 -5 10 10" aria-label="Shape outline"></svg>
+  <p id="smsg" role="status"></p></div>
+  <div><label for="sn">Name</label><input type="text" id="sn" maxlength="30">
+    <h3>Start from</h3><div class="acts" id="sstart"></div>
+    <h3>Selected corner</h3><div class="acts"><button id="scurve">Make curved</button><button id="sdel">Delete corner</button></div>
+    <h3>Turn it into 3D</h3>
+    <select id="smode" aria-label="How to make it 3D"><option value="extrude">Thick slab</option><option value="spin">Spin around the middle line</option></select>
+    <div class="row" id="sdrow"><label for="sdepth">Thickness</label><input type="range" id="sdepth" min=".2" max="8" step=".1"></div>
+    <div class="acts"><button id="ssave" class="go">Save and add</button></div></div></div>
+</dialog>
+
+<script>
+addEventListener('error',e=>{const l=document.getElementById('load');if(l&&!window.__lab)l.textContent='The 3D engine could not load. Check your connection, then reload.'},true);
+</script>
+<script type="module">
+import * as T from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {TransformControls} from 'three/addons/controls/TransformControls.js';
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+import {toCreasedNormals} from 'three/addons/utils/BufferGeometryUtils.js';
+import {MeshBVH} from 'three-mesh-bvh';
+import {Brush,Evaluator,SUBTRACTION} from 'three-bvh-csg';
+
+const $=id=>document.getElementById(id), V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
+const clamp=(v,a,b)=>Math.min(b,Math.max(a,v)), DEG=Math.PI/180, round=v=>Math.round(v*1000)/1000;
+const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
+function h(tag,props={},...kids){const e=document.createElement(tag);for(const k in props){const v=props[k];if(k.startsWith('on'))e.addEventListener(k.slice(2),v);else if(k in e&&k!=='list')e[k]=v;else e.setAttribute(k,v)}e.append(...kids.filter(k=>k!=null));return e}
+
+/* ---------- object types ---------- */
+const TYPES={
+  platform:{name:'Platform',size:[6,.4,3],color:'#96999f',solid:1},
+  block:{name:'Block',size:[2,2,2],color:'#e8603c',solid:1},
+  pyramid:{name:'Pyramid',size:[2.5,2,2.5],color:'#8d4fc4',solid:1},
+  slope:{name:'Slope',size:[4,2,2],color:'#2f7fd6',solid:1},
+  cylinder:{name:'Cylinder',size:[2,2,2],color:'#ef5b8c',solid:1},
+  arch:{name:'Arch',size:[3.5,2.4,1.5],color:'#fff6e6',solid:1,open:.65},
+  curve:{name:'Curve track',size:[1,1,1],color:'#1aa39a',solid:1,form:'pipe',width:1.4,wall:.12,v:[[-2,.8,-2],[.2,.5,-1.8],[1.8,.25,-.2],[2,0,2]]},
+  hole:{name:'Hole',size:[2,3,2],color:'#4b2e39',solid:1,cut:true,form:'round'},
+  fan:{name:'Fan',size:[2,.5,2],color:'#ffffff',power:26,reach:7},
+  air:{name:'Air',size:[3,2.5,2.5],color:'#ffffff',power:12},
+  trigger:{name:'Mover trigger',size:[1.5,1.2,1.5],color:'#ff3fa4',on:'touch',at:3,delay:0,target:'',move:[0,2,0],turn:[0,0,0],grow:[1,1,1],dur:1.5,after:'stay',hold:1},
+  spawner:{name:'Marble maker',size:[1,1,1],color:'#e4412f',count:8,every:.8,wait:0,marble:'mixed',radius:.3,push:0},
+  goal:{name:'Goal',size:[3,1.4,3],color:'#e4412f',keep:true},
+  custom:{name:'My shape',size:[3,3,1],color:'#f28c28',solid:1}
+};
+const MARBLES={glass:{name:'Glass',d:1,b:.35,f:.5,c:'#29a6ff'},steel:{name:'Steel',d:3,b:.2,f:.4,c:'#c3c8d0'},rubber:{name:'Rubber',d:.7,b:.85,f:1,c:'#ff4f79'},wood:{name:'Wood',d:.5,b:.25,f:.7,c:'#b9783f'},gold:{name:'Gold',d:5,b:.1,f:.4,c:'#ffc531'}};
+const MCOL=['#ff4b3e','#29a6ff','#ffd23c','#8a4fe0','#24b35f','#ff7ac0','#ffffff'];
+
+/* ---------- geometry ---------- */
+const cage=()=>{const a=[];for(let i=0;i<8;i++)a.push([(i&1)-.5,((i>>1)&1)-.5,((i>>2)&1)-.5]);return a};
+const POLY={
+  block:{v:cage(),f:[[4,5,7,6],[1,0,2,3],[5,1,3,7],[0,4,6,2],[6,7,3,2],[0,1,5,4]]},
+  pyramid:{v:[[-.5,-.5,.5],[.5,-.5,.5],[.5,-.5,-.5],[-.5,-.5,-.5],[0,.5,0]],f:[[0,1,4],[1,2,4],[2,3,4],[3,0,4],[3,2,1,0]]},
+  slope:{v:[[-.5,-.5,.5],[.5,-.5,.5],[-.5,.5,.5],[-.5,-.5,-.5],[.5,-.5,-.5],[-.5,.5,-.5]],f:[[0,1,2],[4,3,5],[1,4,5,2],[3,0,2,5],[3,4,1,0]]}
+};
+POLY.platform=POLY.block;
+function finish(tris,crease=.6){ // flat xyz array -> closed, outward-facing geometry
+  const a=V(),b=V(),c=V(),out=[];let vol=0;
+  for(let i=0;i<tris.length;i+=9){a.fromArray(tris,i);b.fromArray(tris,i+3);c.fromArray(tris,i+6);
+    if(b.clone().sub(a).cross(c.clone().sub(a)).lengthSq()<1e-14)continue;
+    vol+=a.dot(b.clone().cross(c));out.push(a.x,a.y,a.z,b.x,b.y,b.z,c.x,c.y,c.z)}
+  if(vol<0)for(let i=0;i<out.length;i+=9)for(let k=0;k<3;k++){const t=out[i+3+k];out[i+3+k]=out[i+6+k];out[i+6+k]=t}
+  let g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(out,3));
+  g=toCreasedNormals(g,crease);g.computeBoundingBox();return g}
+// loops: [outline, ...holes] as [s,u] pairs; at(i,s,u) places a point of station i
+function sweep(loops,n,at,ring){
+  const t=[],P=(i,p)=>at(i%n,p[0],p[1]),add=(...v)=>v.forEach(q=>t.push(q.x,q.y,q.z));
+  const L=loops.map((l,i)=>{const v=l.map(p=>new T.Vector2(p[0],p[1]));return T.ShapeUtils.isClockWise(v)===(i>0)?l:[...l].reverse()});
+  for(let i=0;i<(ring?n:n-1);i++)for(const l of L)for(let j=0;j<l.length;j++){
+    const p=l[j],q=l[(j+1)%l.length],a=P(i,p),b=P(i,q),c=P(i+1,q),d=P(i+1,p);add(a,b,c,a,c,d)}
+  if(!ring){const vv=L.map(l=>l.map(p=>new T.Vector2(p[0],p[1]))),all=L.flat();
+    for(const f of T.ShapeUtils.triangulateShape(vv[0],vv.slice(1))){const [a,b,c]=f.map(k=>all[k]);
+      add(P(0,c),P(0,b),P(0,a),P(n-1,a),P(n-1,b),P(n-1,c))}}
+  return t}
+const circle=(r,n=32,cx=0,cy=0)=>Array.from({length:n},(_,i)=>[cx+r*Math.cos(i/n*Math.PI*2),cy+r*Math.sin(i/n*Math.PI*2)]);
+const cyl=()=>sweep([circle(.5)],2,(i,s,u)=>V(s,i-.5,u));
+function archTris(open,solidOpening){
+  const a=clamp(open,.2,.9)/2,top=clamp(open*1.15,.3,.86)-.5,sp=top-Math.min(.45,(top+.5)*.65),arc=[];
+  for(let i=0;i<=20;i++){const t=i/20*Math.PI;arc.push([a*Math.cos(t),sp+(top-sp)*Math.sin(t)])}
+  const l=solidOpening?[[-a,-.5],[a,-.5],...arc]:[[-.5,-.5],[-a,-.5],...arc.reverse(),[a,-.5],[.5,-.5],[.5,.5],[-.5,.5]];
+  return sweep([l],2,(i,s,u)=>V(s,u,i-.5))}
+function curveTris(o){
+  const pts=o.v.map(p=>V(...p)),c=new T.CatmullRomCurve3(pts,false,'centripetal'),n=clamp((pts.length-1)*12,12,140)+1;
+  const st=[];let S=V(1,0,0);
+  for(let i=0;i<n;i++){const t=c.getTangent(i/(n-1)),s=t.clone().cross(V(0,1,0));if(s.lengthSq()>.004)S=s.normalize();
+    st.push({p:c.getPoint(i/(n-1)),s:S.clone(),u:S.clone().cross(t).normalize()})}
+  const R=o.width/2,k=o.wall;let loops;
+  if(o.cut)loops=[circle(R,24,0,R)];
+  else if(o.form==='tube')loops=[circle(R+k,24,0,R),circle(R,24,0,R)];
+  else if(o.form==='flat')loops=[[[-R-k,-k],[R+k,-k],[R+k,R*.7],[R,R*.7],[R,0],[-R,0],[-R,R*.7],[-R-k,R*.7]]];
+  else{const l=[];for(let i=0;i<=18;i++){const a=Math.PI+i/18*Math.PI;l.push([R*Math.cos(a),R+R*Math.sin(a)])}
+    for(let i=18;i>=0;i--){const a=Math.PI+i/18*Math.PI;l.push([(R+k)*Math.cos(a),R+(R+k)*Math.sin(a)])}loops=[l]}
+  return sweep(loops,n,(i,s,u)=>st[i].p.clone().addScaledVector(st[i].s,s).addScaledVector(st[i].u,u))}
+function outline(pts){ // corner points stay sharp, curved points bend smoothly
+  const n=pts.length,out=[],m=i=>{const p=pts[(i+n)%n];if(!p.c)return[0,0];const a=pts[(i-1+n)%n],b=pts[(i+1)%n];return[(b.x-a.x)/2,(b.y-a.y)/2]};
+  for(let i=0;i<n;i++){const p=pts[i],q=pts[(i+1)%n],k=p.c||q.c?10:1,a=m(i),b=m(i+1);
+    for(let j=0;j<k;j++){const t=j/k,t2=t*t,t3=t2*t;if(k===1){out.push([p.x,p.y]);continue}
+      const f=(P,Q,A,B)=>(2*t3-3*t2+1)*P+(t3-2*t2+t)*A+(3*t2-2*t3)*Q+(t3-t2)*B;out.push([f(p.x,q.x,a[0],b[0]),f(p.y,q.y,a[1],b[1])])}}
+  return out}
+function crosses(l){const n=l.length,o=(a,b,c)=>Math.sign((b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]));
+  for(let i=0;i<n;i++)for(let j=i+2;j<n;j++){if(i===0&&j===n-1)continue;const a=l[i],b=l[i+1],c=l[j],d=l[(j+1)%n];
+    if(o(a,b,c)*o(a,b,d)<0&&o(c,d,a)*o(c,d,b)<0)return true}return false}
+function shapeTris(sh){let l=outline(sh.pts);
+  if(sh.mode==='spin'){l=l.map(p=>[Math.max(0,p[0]),p[1]]);const n=40;return sweep([l],n,(i,s,u)=>V(s*Math.cos(i/n*2*Math.PI),u,s*Math.sin(i/n*2*Math.PI)),true)}
+  return sweep([l],2,(i,s,u)=>V(s,u,(i-.5)*sh.depth))}
+function box3(t){const b=new T.Box3(),v=V();for(let i=0;i<t.length;i+=3)b.expandByPoint(v.fromArray(t,i));return b}
+const shapeSize=sh=>box3(shapeTris(sh)).getSize(V()).toArray().map(v=>round(Math.max(.1,v)));
+function baseVerts(o){if(o.type==='curve')return TYPES.curve.v.map(p=>[...p]);return (POLY[polyKind(o)]?.v||cage()).map(p=>[...p])}
+const polyKind=o=>o.type==='hole'?({square:'block',slope:'slope',pyramid:'pyramid'})[o.form]:POLY[o.type]?o.type:null;
+function build(o){
+  const kind=polyKind(o);
+  if(kind){const v=o.v||POLY[kind].v,t=[];for(const f of POLY[kind].f)for(let i=1;i<f.length-1;i++)t.push(...v[f[0]],...v[f[i]],...v[f[i+1]]);return finish(t,.02)}
+  let t;
+  if(o.type==='curve')return finish(curveTris(o),.7);
+  if(o.type==='arch')t=archTris(o.open,o.cut);
+  else if(o.type==='hole'&&o.form==='arch')t=archTris(.86,true);
+  else if(o.type==='custom'){t=shapeTris(o.shape);const b=box3(t),s=b.getSize(V()),c=b.getCenter(V());
+    for(let i=0;i<t.length;i++){const k='xyz'[i%3];t[i]=(t[i]-c[k])/Math.max(.001,s[k])}}
+  else t=cyl();
+  if(o.v)for(let i=0;i<t.length;i+=3){const w=[t[i]+.5,t[i+1]+.5,t[i+2]+.5],r=[0,0,0];
+    for(let c=0;c<8;c++){const f=((c&1)?w[0]:1-w[0])*((c&2)?w[1]:1-w[1])*((c&4)?w[2]:1-w[2]);for(let k=0;k<3;k++)r[k]+=f*o.v[c][k]}
+    t[i]=r[0];t[i+1]=r[1];t[i+2]=r[2]}
+  return finish(t,.6)}
+
+/* ---------- world data ---------- */
+let world={name:'My marble run',objects:[]},sel=null,mode='translate',snap=true,xray=false,uid=1;
+const newId=()=>{let i;do i='o'+uid++;while(world.objects.some(o=>o.id===i));return i};
+const num=(v,d)=>Number.isFinite(+v)&&v!==null&&v!==''?clamp(+v,-500,500):d;
+const vec=(a,d)=>d.map((x,i)=>num(a?.[i],x));
+function clean(o){ // accepts a saved object, returns a safe complete one
+  const D=TYPES[o?.type];if(!D)return null;
+  const r={id:/^o\d+$/.test(o.id)?o.id:'',type:o.type,name:String(o.name||D.name).slice(0,40),p:vec(o.p,[0,1,0]),q:vec(o.q,[0,0,0,1]),s:vec(o.s,D.size).map(v=>clamp(Math.abs(v),.05,60)),color:/^#[0-9a-f]{6}$/i.test(o.color)?o.color:D.color};
+  const l=Math.hypot(...r.q);r.q=l>.01?r.q.map(v=>v/l):[0,0,0,1];
+  if(D.solid){r.cut=D.cut||!!o.cut;r.bounce=clamp(num(o.bounce,.4),0,2);r.grip=clamp(num(o.grip,.7),0,1);r.hidden=!!o.hidden}
+  for(const k in D){if(['name','size','color','solid','cut','v'].includes(k))continue;const d=D[k];
+    r[k]=Array.isArray(d)?vec(o[k],d):typeof d==='number'?num(o[k],d):typeof d==='boolean'?o[k]===undefined?d:!!o[k]:String(o[k]??d).slice(0,20)}
+  if('radius'in r)r.radius=clamp(r.radius,.12,1);if('count'in r)r.count=Math.round(clamp(r.count,0,100));if('every'in r)r.every=Math.max(.05,r.every);
+  if('dur'in r)r.dur=Math.max(.05,r.dur);if('width'in r){r.width=clamp(r.width,.3,8);r.wall=clamp(r.wall,.04,1)}
+  if(r.type==='custom'){const s=o.shape,p=Array.isArray(s?.pts)?s.pts.slice(0,60).map(q=>({x:clamp(num(q.x,0),-5,5),y:clamp(num(q.y,0),-5,5),c:!!q.c})):[];if(p.length<3)return null;
+    r.shape={mode:s.mode==='spin'?'spin':'extrude',depth:clamp(num(s.depth,1),.1,10),pts:p}}
+  const n=baseVerts(r).length;
+  if(D.solid&&Array.isArray(o.v)&&(r.type==='curve'?o.v.length>1&&o.v.length<13:o.v.length===n))r.v=o.v.map(p=>vec(p,[0,0,0]));
+  if(r.type==='curve'&&!r.v)r.v=baseVerts(r);
+  return r}
+function cleanWorld(w){if(!w||!Array.isArray(w.objects))throw 0;const objects=w.objects.slice(0,300).map(clean).filter(Boolean),ids=new Set();
+  let n=1;for(const o of objects){if(!o.id||ids.has(o.id)){while(ids.has('o'+n)||objects.some(p=>p.id==='o'+n))n++;o.id='o'+n}ids.add(o.id)}
+  return{name:String(w.name||'My marble run').slice(0,40),objects}}
+const make=(type,p,extra={})=>clean({type,p,...extra});
+const eul=(x,y,z)=>new T.Quaternion().setFromEuler(new T.Euler(x*DEG,y*DEG,z*DEG)).toArray();
+
+/* ---------- storage ---------- */
+const store={get(k,d){try{return JSON.parse(localStorage.getItem('marblelab.'+k))??d}catch{return d}},set(k,v){try{localStorage.setItem('marblelab.'+k,JSON.stringify(v));return true}catch{return false}}};
+let shapes=store.get('shapes',[]);if(!Array.isArray(shapes))shapes=[];shapes=shapes.map(clean).filter(Boolean);
+
+/* ---------- scene ---------- */
+const stage=$('stage');
+const renderer=new T.WebGLRenderer({antialias:true,alpha:true});
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;
+stage.prepend(renderer.domElement);
+const scene=new T.Scene();
+scene.environment=new T.PMREMGenerator(renderer).fromScene(new RoomEnvironment(),.04).texture;scene.environmentIntensity=.38;
+const cam=new T.PerspectiveCamera(45,1,.1,300);cam.position.set(5,14,24);
+const sun=new T.DirectionalLight('#fff1d8',2.5);sun.position.set(-9,20,8);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);
+Object.assign(sun.shadow.camera,{left:-24,right:24,top:24,bottom:-24,near:1,far:70});sun.shadow.normalBias=.04;sun.shadow.bias=-.0003;
+scene.add(sun,sun.target,new T.HemisphereLight('#c9f7f3','#f0a03c',.75));
+const orbit=new OrbitControls(cam,renderer.domElement);orbit.target.set(0,1.5,1);orbit.enableDamping=!calm;orbit.dampingFactor=.12;orbit.minDistance=2;orbit.maxDistance=90;
+const GR={w:40,d:9};
+const groundMat=new T.MeshStandardMaterial({color:'#ffffff',roughness:.95});
+groundMat.onBeforeCompile=s=>{
+  s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vW;varying vec3 vN;').replace('#include <begin_vertex>','#include <begin_vertex>\nvW=position;vN=normal;');
+  s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vW;varying vec3 vN;').replace('#include <color_fragment>',`
+  float top=step(.7,vN.y)*step(-.01,vW.y);
+  vec2 g=abs(fract(vW.xz-.5)-.5)/max(fwidth(vW.xz),vec2(1e-5));float line=1.-min(min(g.x,g.y),1.);
+  vec2 G=abs(fract(vW.xz/5.-.5)-.5)/max(fwidth(vW.xz/5.),vec2(1e-5));float big=1.-min(min(G.x,G.y),1.);
+  vec3 sand=mix(vec3(.84,.43,.055),vec3(.70,.30,.03),line*.35+big*.45);
+  float d=vW.y+.12*sin(vW.x*1.7+vW.z*1.1);
+  vec3 dirt=d>-.45?vec3(.88,.48,.09):d>-2.6?vec3(.62,.22,.09):d>-5.?vec3(.45,.13,.08):vec3(.27,.08,.08);
+  diffuseColor.rgb=mix(dirt,sand,top);`)};
+const ground=new T.Mesh(finish((()=>{const t=[],b=GR.w,d=GR.d;for(const f of POLY.block.f)for(const i of[0,1,2,0,2,3]){const v=POLY.block.v[f[i]];t.push(v[0]*b,(v[1]-.5)*d,v[2]*b)}return t})(),.02),groundMat);
+ground.receiveShadow=true;scene.add(ground);
+const items=new Map(); // id -> runtime
+const groundItem={id:'ground',o:{bounce:.3,grip:.7},root:ground,mesh:ground,base:ground.geometry,solid:true,key:''};
+
+const airMat=new T.LineBasicMaterial({color:'#ffffff',transparent:true,opacity:.8});
+function windLines(n){const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(new Float32Array(n*6),3));const l=new T.LineSegments(g,airMat);l.frustumCulled=false;l.userData.s=Array.from({length:n},(_,i)=>[(i*.618)%1,(i*.379+.11)%1,(i*.771+.3)%1]);return l}
+const zoneMat=(c,op)=>new T.MeshStandardMaterial({color:c,transparent:true,opacity:op,depthWrite:false,side:T.DoubleSide});
+const boxG=new T.BoxGeometry(1,1,1),boxE=new T.EdgesGeometry(boxG);
+const mat=(c,o={})=>new T.MeshStandardMaterial({color:c,roughness:.5,...o});
+function decorate(it){ // looks for things that are not plain solids
+  const o=it.o,r=it.root,add=(g,m,x=0,y=0,z=0)=>{const q=new T.Mesh(g,m);q.position.set(x,y,z);q.castShadow=true;r.add(q);return q};
+  if(o.type==='fan'){it.mesh=add(finish(cyl()),mat(o.color));it.base=it.mesh.geometry;it.solid=true;
+    add(new T.CylinderGeometry(.43,.43,.03,32),mat('#3b3340'),0,.5,0);it.spin=new T.Group();it.spin.position.y=.55;r.add(it.spin);
+    for(let i=0;i<4;i++){const b=new T.Mesh(new T.BoxGeometry(.36,.05,.13),mat('#e4412f'));b.position.x=.2;b.rotation.x=.5;const g=new T.Group();g.rotation.y=i*Math.PI/2;g.add(b);it.spin.add(g)}
+    it.wind=windLines(26);r.add(it.wind)}
+  if(o.type==='air'){it.mesh=add(boxG,zoneMat('#ffffff',.2));it.mesh.castShadow=false;r.add(new T.LineSegments(boxE,airMat));it.wind=windLines(24);r.add(it.wind)}
+  if(o.type==='trigger'){it.mesh=add(boxG,zoneMat(o.color,.3));it.mesh.castShadow=false;r.add(new T.LineSegments(boxE,new T.LineBasicMaterial({color:o.color})))}
+  if(o.type==='spawner'){it.mesh=add(new T.CylinderGeometry(.75,.42,.7,28,1,true),mat(o.color,{side:T.DoubleSide}),0,.35,0);add(new T.TorusGeometry(.75,.07,10,32).rotateX(Math.PI/2),mat('#ffffff'),0,.7,0);
+    MCOL.slice(0,5).forEach((c,i)=>add(new T.SphereGeometry(.22,16,12),mat(c,{roughness:.15}),Math.cos(i*1.26)*.36,.6+.08*(i%2),Math.sin(i*1.26)*.36))}
+  if(o.type==='goal'){it.mesh=add(new T.CylinderGeometry(.5,.5,1,32,1,true),zoneMat(o.color,.25));it.mesh.castShadow=false;
+    const ring=(y,c)=>{const t=add(new T.TorusGeometry(.5,.025,8,40).rotateX(Math.PI/2),mat(c),0,y,0);t.scale.y=2};ring(-.48,'#ffffff');ring(.5,o.color);
+    const fl=new T.Group();fl.position.set(.5,-.5,0);r.add(fl);it.flag=fl;const pole=new T.Mesh(new T.CylinderGeometry(.05,.05,3,10),mat('#ffffff'));pole.position.y=1.5;
+    const sh=new T.Shape([new T.Vector2(0,0),new T.Vector2(1.3,.4),new T.Vector2(0,.8)]);const f=new T.Mesh(new T.ShapeGeometry(sh),mat(o.color,{side:T.DoubleSide}));f.position.y=2.15;pole.castShadow=f.castShadow=true;fl.add(pole,f)}
+}
+function addItem(o){
+  const it={id:o.id,o,root:new T.Group(),key:'',m:new T.Matrix4(),inv:new T.Matrix4(),prev:new T.Matrix4(),aabb:new T.Box3()};
+  it.root.userData.id=o.id;scene.add(it.root);items.set(o.id,it);
+  if(TYPES[o.type].solid){it.solid=!o.cut;it.mesh=new T.Mesh(new T.BufferGeometry(),mat(o.color));it.mesh.castShadow=it.mesh.receiveShadow=true;it.root.add(it.mesh);shapeItem(it)}else decorate(it);
+  place(it);return it}
+function shapeItem(it){const o=it.o;it.base=build(o);it.ver=(it.ver||0)+1;it.key='';it.mesh.geometry=it.base;it.solid=!o.cut;
+  const m=it.mesh.material;m.color.set(o.color);const glass=o.cut||o.form==='tube'&&o.type==='curve'||o.hidden;
+  m.transparent=glass;m.opacity=o.cut?.38:o.hidden?.35:o.form==='tube'?.42:1;m.depthWrite=!glass;m.polygonOffset=!!o.cut;m.polygonOffsetFactor=2;m.polygonOffsetUnits=60;m.side=o.form==='tube'?T.DoubleSide:T.FrontSide;m.needsUpdate=true;it.mesh.castShadow=!o.cut&&!o.hidden}
+function place(it){const o=it.o;it.root.position.fromArray(o.p);it.root.quaternion.fromArray(o.q);it.root.scale.fromArray(o.s);sync(it)}
+function sync(it){it.root.updateMatrixWorld(true);it.m.copy(it.root.matrixWorld);it.inv.copy(it.m).invert();
+  const g=it.mesh?.geometry;if(it.solid&&g){if(!g.boundingBox)g.computeBoundingBox();it.aabb.copy(g.boundingBox).applyMatrix4(it.m)}
+  if(it.flag){const S=it.root.scale,L=Math.max(3,2.8-(it.root.position.y-S.y/2));it.flag.scale.set(1/S.x,1/S.y,1/S.z);it.flag.children[0].scale.y=L/3;it.flag.children[0].position.y=L/2;it.flag.children[1].position.y=L-.85}}
+sync(Object.assign(groundItem,{m:new T.Matrix4(),inv:new T.Matrix4(),prev:new T.Matrix4(),aabb:new T.Box3()}));
+function dropItem(it){it.root.traverse(c=>{if(c.geometry&&c.geometry!==boxG&&c.geometry!==boxE)c.geometry.dispose();if(c.material&&c.material!==airMat)c.material.dispose()});scene.remove(it.root);items.delete(it.id)}
+function rebuildAll(){tc.detach();for(const it of[...items.values()])dropItem(it);for(const o of world.objects)addItem(o);if(sel&&!items.has(sel))sel=null;cuts();select(sel)}
+
+/* ---------- cutting holes ---------- */
+const ev=new Evaluator();ev.attributes=['position','normal'];ev.useGroups=false;
+const brush=g=>{const b=new Brush(g);b.updateMatrixWorld(true);return b};
+let cutsDirty=false,cutsAt=0;
+function cuts(){
+  cutsDirty=false;cutsAt=performance.now();
+  const C=[...items.values()].filter(i=>i.o.cut);for(const c of C)c.box=c.base.boundingBox.clone().applyMatrix4(c.m);
+  for(const it of[groundItem,...items.values()]){if(!it.solid)continue;
+    const tb=it.base.boundingBox.clone().applyMatrix4(it.m),hit=C.filter(c=>c.box.intersectsBox(tb));
+    const key=hit.map(c=>c.id+c.ver+c.m.elements.map(round)).join('|')+(hit.length?it.m.elements.map(round):'');if(key===it.key)continue;it.key=key;
+    let g=it.base;
+    try{for(const c of hit){const cg=c.base.clone();cg.applyMatrix4(new T.Matrix4().makeScale(1.0007,1.0007,1.0007).premultiply(c.m).premultiply(it.inv));
+      const src=g===it.base?g.clone():g;const n=ev.evaluate(brush(src),brush(cg),SUBTRACTION).geometry;src.dispose();cg.dispose();g=n}}catch(e){console.warn('Hole skipped',e);g=it.base}
+    if(it.mesh.geometry!==it.base&&it.mesh.geometry!==g)it.mesh.geometry.dispose();
+    if(!g.attributes.position.count){g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(new Float32Array(9),3));g.setAttribute('normal',new T.Float32BufferAttribute(new Float32Array(9),3))}
+    g.computeBoundingBox();it.mesh.geometry=g;it.bvh=null;sync(it)}
+  outlineSel()}
+
+/* ---------- physics: spheres against the exact triangles you see ---------- */
+const DT=1/240,GRAV=9.81;let marbles=[],simT=0,run='edit',speed=1,acc=0,stats,makers=[],movers=[],announced=false;
+const contacts=[];let nC=0;const qb=new T.Box3(),lb=new T.Box3(),tri=new T.Triangle(),cp=V(),n=V(),v1=V(),v2=V(),v3=V(),rc=V(),sv=V(),fn=V(),pw=V();
+let qIt=null;const query={intersectsBounds:b=>b.intersectsBox(lb),intersectsTriangle:t=>{
+  const c=contacts[nC]||(contacts[nC]={a:V(),b:V(),c:V(),it:null});nC++;c.a.copy(t.a).applyMatrix4(qIt.m);c.b.copy(t.b).applyMatrix4(qIt.m);c.c.copy(t.c).applyMatrix4(qIt.m);c.it=qIt;return false}};
+let solids=[];
+function gather(m){nC=0;const r=m.r+.02;qb.min.copy(m.p).addScalar(-r);qb.max.copy(m.p).addScalar(r);
+  for(const it of solids){if(!it.aabb.intersectsBox(qb))continue;qIt=it;lb.copy(qb).applyMatrix4(it.inv);(it.bvh||=new MeshBVH(it.mesh.geometry)).shapecast(query)}}
+function resolve(m,N,pen,surf,e,mu){ // N points at the marble
+  m.p.addScaledVector(N,pen);rc.copy(N).multiplyScalar(-m.r);
+  v1.crossVectors(m.w,rc).add(m.v).sub(surf);const vn=v1.dot(N);
+  if(vn<0){const j=-(1+(vn<-.6?e:0))*vn;m.v.addScaledVector(N,j);
+    v1.addScaledVector(N,-vn);const vt=v1.length();if(vt>1e-6){const jt=Math.min(vt/3.5,mu*j);v1.multiplyScalar(-jt/vt);m.v.add(v1);
+      v2.crossVectors(rc,v1).multiplyScalar(2.5/(m.r*m.r));m.w.add(v2)}}
+  m.touch=true}
+function collide(m){gather(m);
+  for(let k=0;k<5;k++){let best=null,bd=m.r-1e-5;
+    for(let i=0;i<nC;i++){const c=contacts[i];tri.set(c.a,c.b,c.c);tri.closestPointToPoint(m.p,cp);const d=cp.distanceTo(m.p);if(d<bd){bd=d;best=c;pw.copy(cp)}}
+    if(!best)break;tri.set(best.a,best.b,best.c);tri.getNormal(fn);n.subVectors(m.p,pw);const s=n.dot(fn);let pen;
+    if(bd<1e-6||s<0&&bd+s<1e-4){n.copy(fn);pen=m.r+bd}else{n.divideScalar(bd);pen=m.r-bd}
+    const it=best.it;sv.set(0,0,0);if(it.moving){v3.copy(pw).applyMatrix4(it.inv).applyMatrix4(it.prev);sv.subVectors(pw,v3).divideScalar(DT);if(sv.lengthSq()>900)sv.setLength(30)}
+    resolve(m,n,Math.min(pen,m.r*2),sv,Math.max(m.k.b,.05)*(.5+it.o.bounce),Math.min(1.2,m.k.f*it.o.grip*2))}}
+function pairs(){for(let i=0;i<marbles.length;i++){const a=marbles[i];for(let j=i+1;j<marbles.length;j++){const b=marbles[j],R=a.r+b.r,dx=b.p.x-a.p.x;if(dx>R||dx<-R)continue;
+  n.subVectors(b.p,a.p);const d2=n.lengthSq();if(d2>=R*R)continue;const d=Math.sqrt(d2);if(d>1e-6)n.divideScalar(d);else n.set(0,1,0);
+  const ia=1/a.m,ib=1/b.m,s=ia+ib,pen=(R-d)/s;a.p.addScaledVector(n,-pen*ia);b.p.addScaledVector(n,pen*ib);
+  v1.subVectors(b.v,a.v);const vn=v1.dot(n);if(vn<0){const J=-(1+(vn<-.3?(a.k.b+b.k.b)/2:0))*vn/s;a.v.addScaledVector(n,-J*ia);b.v.addScaledVector(n,J*ib);
+    v2.crossVectors(a.w,n).multiplyScalar(a.r);v3.crossVectors(b.w,n).multiplyScalar(b.r);v1.addScaledVector(n,-vn).sub(v2).sub(v3);
+    const vt=v1.length();if(vt>1e-6){const jt=Math.min(vt/(3.5*s),.15*J);v1.multiplyScalar(-jt/vt);a.v.addScaledVector(v1,-ia);b.v.addScaledVector(v1,ib);
+      const T1=V().crossVectors(n,v1).multiplyScalar(-2.5);a.w.addScaledVector(T1,ia/a.r);b.w.addScaledVector(T1,ib/b.r)}}}}}
+const ez=t=>{t=clamp(t,0,1);return t*t*(3-2*t)};
+function moverK(mv){if(mv.t0==null)return 0;const o=mv.o,e=simT-mv.t0-o.delay;if(e<=0)return 0;
+  if(o.after==='stay')return ez(e/o.dur);if(o.after==='loop'){const c=(e/o.dur)%2;return ez(c>1?2-c:c)}
+  if(e>o.dur*2+o.hold){mv.t0=null;return 0}return e<o.dur+o.hold?ez(e/o.dur):ez((o.dur*2+o.hold-e)/o.dur)}
+const E=new T.Euler(),Q=new T.Quaternion();
+function pose(root,o,list){root.position.fromArray(o.p);root.quaternion.fromArray(o.q);root.scale.fromArray(o.s);
+  for(const [m,k] of list){root.position.x+=m.move[0]*k;root.position.y+=m.move[1]*k;root.position.z+=m.move[2]*k;
+    Q.setFromEuler(E.set(m.turn[0]*DEG*k,m.turn[1]*DEG*k,m.turn[2]*DEG*k));root.quaternion.premultiply(Q);
+    root.scale.set(root.scale.x*Math.max(.02,1+(m.grow[0]-1)*k),root.scale.y*Math.max(.02,1+(m.grow[1]-1)*k),root.scale.z*Math.max(.02,1+(m.grow[2]-1)*k))}}
+const fire=id=>{const mv=movers.find(m=>m.o.id===id);if(mv&&mv.t0!=null&&mv.o.after==='back'){const o=mv.o,e=simT-mv.t0-o.delay; // touched again: hold it there longer, or turn around
+    if(e>o.dur+o.hold)mv.t0=simT-o.delay-(o.dur*2+o.hold-e);else if(e>o.dur)mv.t0=simT-o.delay-o.dur}
+  if(mv&&mv.t0==null){mv.t0=simT;const m=items.get(id)?.mesh;if(m)m.material.opacity=.7}};
+function stepMovers(){
+  const by=new Map();for(const mv of movers){const o=mv.o;if(mv.t0==null&&(o.on==='start'||o.on==='time'&&simT>=o.at)&&!mv.timed){mv.timed=true;mv.t0=simT}
+    const k=moverK(mv);if(!items.has(o.target)||o.target===o.id)continue;(by.get(o.target)||by.set(o.target,[]).get(o.target)).push([o,k])}
+  for(const [id,l] of by){const it=items.get(id),sig=l.reduce((a,[,k],i)=>a+k*(i+1.37),0);it.prev.copy(it.m);it.moving=sig!==it.sig;if(!it.moving)continue;it.sig=sig;pose(it.root,it.o,l);sync(it);if(it.o.cut)cutsDirty=true}}
+const zones=t=>[...items.values()].filter(i=>i.o.type===t);let fans=[],airs=[],trigs=[],goals=[];
+function step(){
+  simT+=DT;stepMovers();
+  for(const mk of makers)while(mk.left>0&&simT>=mk.next){const it=mk.it,o=it.o;const p=V(0,.1,0).applyMatrix4(it.m),d=V(1,0,0).transformDirection(it.m);p.x+=(Math.random()-.5)*.06;p.z+=(Math.random()-.5)*.06;
+    spawn(p,o.marble,o.radius,null,d.multiplyScalar(o.push));mk.left--;mk.next+=o.every}
+  for(let i=marbles.length-1;i>=0;i--){const m=marbles[i];m.touch=false;m.v.y-=GRAV*DT;const aero=1/Math.sqrt(m.k.d);
+    for(const f of fans){v1.copy(m.p).applyMatrix4(f.inv);const hgt=(v1.y-.5)*f.root.scale.y;if(hgt<-.05||hgt>f.o.reach||v1.x*v1.x+v1.z*v1.z>.3)continue;
+      v2.set(0,1,0).transformDirection(f.m);m.v.addScaledVector(v2,f.o.power*aero*(1-hgt/f.o.reach)*DT);
+      v3.set(-v1.x*f.root.scale.x,0,-v1.z*f.root.scale.z).applyQuaternion(f.root.quaternion);m.v.addScaledVector(v3,6*DT);const up=m.v.dot(v2);v3.copy(m.v).addScaledVector(v2,-up);m.v.addScaledVector(v3,-1.2*DT).addScaledVector(v2,-.6*up*DT)}
+    for(const f of airs){v1.copy(m.p).applyMatrix4(f.inv);if(Math.max(Math.abs(v1.x),Math.abs(v1.y),Math.abs(v1.z))>.5)continue;v2.set(1,0,0).transformDirection(f.m);m.v.addScaledVector(v2,f.o.power*aero*DT);m.v.multiplyScalar(1-.3*DT)}
+    for(const t of trigs){if(t.o.on!=='touch')continue;v1.copy(m.p).applyMatrix4(t.inv);if(Math.abs(v1.x)-m.r/t.root.scale.x<.5&&Math.abs(v1.y)-m.r/t.root.scale.y<.5&&Math.abs(v1.z)-m.r/t.root.scale.z<.5)fire(t.id)}
+    for(const g of goals){v1.copy(m.p).applyMatrix4(g.inv);if(Math.abs(v1.y)>.5||v1.x*v1.x+v1.z*v1.z>.25)continue;
+      if(!m.done){m.done=true;stats.home++;stats.last=simT;party(m.p)}if(g.o.keep){m.v.x*=1-5*DT;m.v.z*=1-5*DT;m.w.multiplyScalar(1-5*DT);
+        v3.set(g.root.position.x-m.p.x,0,g.root.position.z-m.p.z);if(v3.lengthSq()>.04)m.v.addScaledVector(v3,1.2*DT)}}
+    const s=m.v.length();if(s>30)m.v.multiplyScalar(30/s);m.p.addScaledVector(m.v,DT)}
+  pairs();
+  for(let i=marbles.length-1;i>=0;i--){const m=marbles[i];collide(m);if(m.touch)m.w.multiplyScalar(1-.12*DT);
+    const w=m.w.length();if(w>1e-5){Q.setFromAxisAngle(v1.copy(m.w).divideScalar(w),w*DT);m.mesh.quaternion.premultiply(Q)}
+    if(m.p.y<-30||!Number.isFinite(m.p.x+m.p.y+m.p.z)){scene.remove(m.mesh);marbles.splice(i,1);if(!m.done)stats.lost++}}
+  if(cutsDirty&&performance.now()-cutsAt>50)cuts()}
+
+/* ---------- marbles ---------- */
+const ballG=new T.SphereGeometry(1,28,20),ballM=new Map();
+function ballMat(kind,color){const id=kind+color;if(ballM.has(id))return ballM.get(id);
+  const c=document.createElement('canvas');c.width=256;c.height=128;const g=c.getContext('2d');g.fillStyle=color;g.fillRect(0,0,256,128);
+  const pale=new T.Color(color).getHSL({}).l>.8;
+  const band=(y,w,s,a)=>{g.strokeStyle=s;g.lineWidth=w;g.beginPath();for(let x=0;x<=256;x+=8)g.lineTo(x,y+a*Math.sin(x/256*Math.PI*4));g.stroke()};
+  if(kind==='wood')for(let i=0;i<9;i++)band(8+i*14,3,'#7c4a20',5);
+  else{band(64,18,pale?'#e4412f':'#ffffff',26);band(30,6,'#2a2230',12);band(98,6,'#2a2230',12)}
+  const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;
+  const m=new T.MeshStandardMaterial({map:t,roughness:kind==='wood'?.7:kind==='rubber'?.55:.12,metalness:kind==='steel'||kind==='gold'?.75:0});ballM.set(id,m);return m}
+let spawned=0;
+function spawn(p,kind='glass',r=.3,color=null,vel=null){
+  if(marbles.length>=200)return null;spawned++;
+  if(kind==='mixed'){kind=['glass','glass','wood','rubber','steel'][spawned%5];color=color||(kind==='glass'?MCOL[spawned%MCOL.length]:null)}
+  const k=MARBLES[kind]||MARBLES.glass;color=color||(kind==='glass'?MCOL[spawned%MCOL.length]:k.c);
+  const mesh=new T.Mesh(ballG,ballMat(kind,color));mesh.scale.setScalar(r);mesh.castShadow=true;mesh.position.copy(p);scene.add(mesh);
+  const m={p:p.clone(),v:vel?vel.clone():V(),w:V(),r,k,m:k.d*r*r*r*37,mesh};marbles.push(m);stats.made++;return m}
+const confG=new T.PlaneGeometry(.16,.1),confM=MCOL.map(c=>new T.MeshBasicMaterial({color:c,side:T.DoubleSide}));let conf=[];
+function party(p){if(calm||conf.length>150)return;for(let i=0;i<22;i++){const m=new T.Mesh(confG,confM[i%7]);m.position.copy(p);scene.add(m);conf.push({m,v:V((Math.random()-.5)*5,4+Math.random()*4,(Math.random()-.5)*5),t:1.6})}}
+
+/* ---------- play ---------- */
+function clearMarbles(){for(const m of marbles)scene.remove(m.mesh);marbles=[];for(const c of conf)scene.remove(c.m);conf=[]}
+function start(){
+  select(null);clearMarbles();cuts();simT=0;acc=0;announced=false;spawned=0;stats={made:0,home:0,lost:0,last:0};
+  for(const it of items.values()){it.moving=false;it.sig=0;it.prev.copy(it.m);if(it.o.cut||it.o.hidden)it.root.visible=false}
+  solids=[groundItem,...[...items.values()].filter(i=>i.solid)];fans=zones('fan');airs=zones('air');trigs=zones('trigger');goals=zones('goal');
+  makers=zones('spawner').map(it=>({it,left:it.o.count,next:it.o.wait+.2}));movers=trigs.map(t=>({o:t.o,t0:null}));
+  run='play';ui()}
+function stop(){run='edit';clearMarbles();for(const it of items.values()){it.root.visible=true;it.moving=false;place(it);if(it.o.type==='trigger')it.mesh.material.opacity=.3}cuts();$('toast').hidden=true;follow=false;ui()}
+const maker={kind:'mixed',radius:.3,color:''};let follow=false;
+function dropAt(p,n=1){for(let i=0;i<n;i++)spawn(V(p.x+(n>1?Math.cos(i*2.4)*.35*Math.sqrt(i)*maker.radius/.3:0),p.y+(i%3)*maker.radius*2.1,p.z+(n>1?Math.sin(i*2.4)*.35*Math.sqrt(i)*maker.radius/.3:0)),maker.kind,maker.radius,maker.color||null);announced=false}
+function hud(){const left=makers.reduce((a,m)=>a+m.left,0),c=[[marbles.length+left,'marbles'],[stats.home,'at the goal'],[stats.lost,'fell off'],[simT.toFixed(1),'seconds']];
+  const H=$('hud');if(H.children.length!==4)H.replaceChildren(...c.map(x=>h('span',{},h('b'),x[1])));c.forEach((x,i)=>H.children[i].firstChild.textContent=x[0]);
+  if(!announced&&!left&&stats.made&&stats.home&&stats.home+stats.lost>=stats.made){announced=true;toast(stats.lost?`${stats.home} of ${stats.made} marbles reached the goal`:`All ${stats.made} marbles reached the goal in ${stats.last.toFixed(1)} s`,6000)}}
+let toastT;function toast(s,ms=2600){const t=$('toast');t.textContent=s;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>t.hidden=true,ms)}
+
+/* ---------- selection and handles ---------- */
+const tc=new TransformControls(cam,renderer.domElement);tc.setSize(1.05);scene.add(tc.getHelper());tc.setColors?.('#e02636','#1fa33f','#2459dd','#ffd23c');
+const outl=new T.LineSegments(new T.BufferGeometry(),new T.LineBasicMaterial({color:'#2a2230'}));
+const handles=new T.Group(),vproxy=new T.Object3D(),handleG=new T.SphereGeometry(1,16,12),hm=mat('#ffffff',{depthTest:false,transparent:true}),hs=mat('#e4412f',{depthTest:false,transparent:true});scene.add(handles,vproxy);
+const ghost=new T.Group(),ghostMat=new T.MeshBasicMaterial({color:'#ff3fa4',transparent:true,opacity:.35,depthWrite:false}),ghostLine=new T.Line(new T.BufferGeometry(),new T.LineDashedMaterial({color:'#ff3fa4',dashSize:.25,gapSize:.15}));scene.add(ghost,ghostLine);
+let vsel=[];
+const obj=()=>world.objects.find(o=>o.id===sel),morphs=o=>!!(o&&TYPES[o.type].solid);
+function outlineSel(){const it=items.get(sel);outl.removeFromParent();if(it&&it.mesh&&run==='edit'){outl.geometry.dispose();outl.geometry=new T.EdgesGeometry(it.solid?it.mesh.geometry:it.base||it.mesh.geometry,25);it.mesh.add(outl)}
+  ghost.clear();ghostLine.visible=false;const o=obj();if(run==='edit'&&o?.type==='trigger'){const t=items.get(o.target);if(t?.mesh&&t.id!==o.id){const g=new T.Group();pose(g,t.o,[[o,1]]);const m=new T.Mesh(t.mesh.geometry,ghostMat);m.position.copy(t.mesh.position);g.add(m);ghost.add(g);
+    ghostLine.geometry.dispose();ghostLine.geometry=new T.BufferGeometry().setFromPoints([V(...o.p),V(...t.o.p),g.position.clone()]);ghostLine.computeLineDistances();ghostLine.visible=true}}}
+function select(id){if(id!==sel){vsel=[];if(id&&mode==='verts'&&!morphs(world.objects.find(o=>o.id===id)))mode='translate'}sel=id;attach();outlineSel();panel();bars();hint()}
+function attach(){
+  tc.detach();handles.clear();const it=items.get(sel);if(!it||run!=='edit')return;
+  tc.setTranslationSnap(snap?.25:null);tc.setRotationSnap(snap?15*DEG:null);tc.setScaleSnap(snap?.25:null);
+  if(mode==='verts'){tc.setMode('translate');tc.setSpace('world');const o=it.o,v=o.v||baseVerts(o);
+    v.forEach((p,i)=>{const s=new T.Mesh(handleG,vsel.includes(i)?hs:hm);s.userData.v=i;s.renderOrder=9;handles.add(s)});posHandles();if(vsel.length)tc.attach(vproxy)}
+  else{tc.setMode(mode);tc.setSpace(mode==='scale'?'local':'world');if(!(mode==='scale'&&it.o.type==='spawner'))tc.attach(it.root)}}
+function posHandles(){const it=items.get(sel);if(!it)return;const v=it.o.v||baseVerts(it.o);handles.children.forEach(s=>s.position.set(...v[s.userData.v]).applyMatrix4(it.m));
+  if(vsel.length){vproxy.position.set(0,0,0);for(const i of vsel)vproxy.position.add(handles.children[i].position);vproxy.position.divideScalar(vsel.length);vproxy.userData.last=vproxy.position.clone()}}
+function moveVerts(delta){const it=items.get(sel),o=it.o;o.v||=baseVerts(o);for(const i of vsel){const p=V(...o.v[i]).applyMatrix4(it.m).add(delta).applyMatrix4(it.inv);o.v[i]=p.toArray().map(round)}
+  shapeItem(it);cutsDirty=true;outlineSel()}
+tc.addEventListener('dragging-changed',e=>{orbit.enabled=!e.value;if(!e.value){cuts();if(mode==='verts')posHandles();commit();panel()}});
+tc.addEventListener('objectChange',()=>{const it=items.get(sel);if(!it)return;
+  if(mode==='verts'){const d=vproxy.position.clone().sub(vproxy.userData.last);if(d.lengthSq()<1e-10)return;vproxy.userData.last.copy(vproxy.position);moveVerts(d);
+    const v=it.o.v;handles.children.forEach(s=>s.position.set(...v[s.userData.v]).applyMatrix4(it.m))}
+  else{const r=it.root;for(const k of'xyz')r.scale[k]=clamp(Math.abs(r.scale[k]),.05,60);read(it)}});
+function read(it){const o=it.o,r=it.root;o.p=r.position.toArray().map(round);o.q=r.quaternion.toArray();o.s=r.scale.toArray().map(round);sync(it);cutsDirty=true;if(o.type==='trigger')outlineSel()}
+function setMode(m){mode=m;if(m!=='verts')vsel=[];else if(!vsel.length&&sel)vsel=[items.get(sel)?.o.type==='pyramid'?4:0];attach();bars();hint()}
+
+/* pad: directions follow the camera, colours follow the axis */
+const ARROW={left:180,right:0,fwd:-90,back:90,up:-90,down:90},WORD={left:'Left',right:'Right',fwd:'Forward',back:'Back',up:'Up',down:'Down'};
+function dirs(){const k=Math.round(orbit.getAzimuthalAngle()/(Math.PI/2))*Math.PI/2,c=Math.round(Math.cos(k)),s=Math.round(Math.sin(k));
+  return{right:[c,0,-s],left:[-c,0,s],fwd:[-s,0,-c],back:[s,0,c],up:[0,1,0],down:[0,-1,0]}}
+const axisOf=d=>'xyz'[d.findIndex(v=>v)];
+// in Turn mode, tipping left/right spins about the forward axis; up/down spins about the upright axis
+function padVec(key){const d=dirs();if(mode!=='rotate')return d[key];if(key==='up'||key==='down')return d[key];
+  const a=key==='left'||key==='right'?d.back:d.right,s=key==='left'||key==='back'?1:-1;return a.map(v=>v*s)}
+function nudge(key){const it=items.get(sel);if(!it||run!=='edit')return;const d=V(...padVec(key));
+  if(mode==='verts'){if(!vsel.length)return;moveVerts(d.multiplyScalar(snap?.25:.05));posHandles()}
+  else{const r=it.root;if(mode==='translate')r.position.addScaledVector(d,snap?.25:.05);
+    else if(mode==='rotate')r.quaternion.premultiply(new T.Quaternion().setFromAxisAngle(d,(snap?15:2)*DEG));
+    else{if(it.o.type==='spawner')return;const l=d.clone().applyQuaternion(r.quaternion.clone().invert()),a=['x','y','z'].sort((p,q)=>Math.abs(l[q])-Math.abs(l[p]))[0];
+      r.scale[a]=clamp(r.scale[a]+(key==='right'||key==='up'||key==='fwd'?1:-1)*(snap?.25:.05),.05,60)}
+    read(it)}
+  cutsDirty=true;later()}
+let lt;function later(){clearTimeout(lt);lt=setTimeout(()=>{if(run!=='edit')return;commit();panel()},250)}
+const flushEdit=()=>{if(lt){clearTimeout(lt);lt=null;if(run==='edit')commit()}};
+$('pad').append(...['up','left','fwd','right','down',null,'back'].map(k=>{if(!k)return h('span');const b=h('button',{'aria-label':WORD[k]});b.dataset.k=k;
+  b.innerHTML=`<svg viewBox="0 0 20 20" style="transform:rotate(${ARROW[k]}deg)"><path d="M2 10h13M10 4l6 6-6 6" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>`;b.append(h('span',{textContent:WORD[k]}));
+  let rep;const end=()=>clearInterval(rep);b.addEventListener('pointerdown',e=>{if(e.button)return;nudge(k);clearInterval(rep);rep=setInterval(()=>nudge(k),180)});['pointerup','pointerleave','pointercancel'].forEach(x=>b.addEventListener(x,end));
+  b.addEventListener('click',e=>{if(e.detail===0)nudge(k)});return b}));
+let padSig='';function padColors(){const sig=mode+orbit.getAzimuthalAngle().toFixed(1);if(sig===padSig)return;padSig=sig;for(const b of $('pad').querySelectorAll('button'))b.dataset.a=axisOf(padVec(b.dataset.k))}
+
+/* ---------- picking ---------- */
+const ray=new T.Raycaster(),mp=new T.Vector2();let down=null;
+const aim=e=>{const b=renderer.domElement.getBoundingClientRect();mp.set((e.clientX-b.left)/b.width*2-1,1-(e.clientY-b.top)/b.height*2);ray.setFromCamera(mp,cam)};
+renderer.domElement.addEventListener('pointerdown',e=>{down=[e.clientX,e.clientY,tc.dragging||tc.axis]});
+renderer.domElement.addEventListener('pointerup',e=>{const d=down;down=null;if(!d||e.button||Math.hypot(e.clientX-d[0],e.clientY-d[1])>6)return;aim(e);
+  if(run!=='edit'){const t=ray.intersectObjects(trigs.map(i=>i.mesh))[0],s=ray.intersectObjects(solids.map(i=>i.mesh))[0];
+    if(t&&(!s||t.distance<s.distance)){let r=t.object;while(!r.userData.id)r=r.parent;fire(r.userData.id);return}
+    if(s)dropAt(s.point.clone().add(V(0,2.5+maker.radius,0)));return}
+  if(mode==='verts'&&handles.children.length){const hit=ray.intersectObjects(handles.children)[0];if(hit){const i=hit.object.userData.v;vsel=e.shiftKey?(vsel.includes(i)?vsel.filter(x=>x!==i):[...vsel,i]):[i];attach();panel();return}}
+  if(d[2])return;
+  const L=[...items.values()].filter(i=>i.mesh).map(i=>i.mesh);if(!xray)L.push(ground);const hit=ray.intersectObjects(L,false)[0];
+  let id=null;if(hit&&hit.object!==ground){let r=hit.object;while(!r.userData.id)r=r.parent;id=r.userData.id}
+  if(picking&&id&&id!==sel){const o=obj();picking=false;if(o){o.target=id;commit();select(sel)}return}picking=false;select(id)});
+let picking=false;
+
+/* ---------- history ---------- */
+let past=[],future=[],lastSnap='';
+function commit(){const s=JSON.stringify(world);if(s===lastSnap)return;past.push(lastSnap);if(past.length>120)past.shift();future=[];lastSnap=s;store.set('current',world);bars()}
+function travel(a,b){flushEdit();if(run!=='edit'||!a.length)return;b.push(lastSnap);lastSnap=a.pop();world=JSON.parse(lastSnap);store.set('current',world);rebuildAll();bars()}
+function frameWorld(){const b=new T.Box3().setFromPoints([V(-6,0,-4),V(6,3,5)]);for(const i of items.values())b.expandByPoint(i.root.position);const q=b.getBoundingSphere(new T.Sphere()),a=Math.min(1,stage.clientWidth/Math.max(1,stage.clientHeight)),d=q.radius*2.15/a**.6;orbit.target.copy(q.center);cam.position.copy(q.center).add(V(.12,.62,.9).normalize().multiplyScalar(Math.min(85,d)));orbit.update()}
+function open(w){if(run!=='edit')stop();world=w;sel=null;vsel=[];rebuildAll();if(lastSnap)commit();else lastSnap=JSON.stringify(world);bars();hint();frameWorld()}
+
+/* ---------- editing actions ---------- */
+function addObj(o){flushEdit();o=structuredClone(o);o.id=newId();
+  const t=orbit.target,b=snap?.5:.01,lim=GR.w/2-2;let x=clamp(Math.round(t.x/b)*b,-lim,lim),z=clamp(Math.round(t.z/b)*b,-lim,lim);
+  const y=o.type==='hole'?.1-o.s[1]/2:o.type==='spawner'?6:o.type==='curve'?.3:o.s[1]/2;
+  for(let i=0;i<12&&world.objects.some(p=>Math.hypot(p.p[0]-x,p.p[2]-z)<1.2&&Math.abs(p.p[1]-y)<2);i++){x+=2;if(x>lim){x=-lim;z+=2}}
+  o.p=[x,round(y),z];world.objects.push(o);addItem(o);cuts();select(o.id);commit();hint()}
+function del(){const o=obj();if(!o)return;flushEdit();world.objects=world.objects.filter(x=>x!==o);const it=items.get(o.id);sel=null;vsel=[];tc.detach();outl.removeFromParent();dropItem(it);cuts();select(null);commit()}
+function dup(){const o=obj();if(!o)return;flushEdit();const c=structuredClone(o);c.id=newId();c.p[0]+=1;c.p[2]+=1;world.objects.push(c);addItem(c);cuts();select(c.id);commit()}
+function saveShapes(){return store.set('shapes',shapes)}
+function keepShape(o){const c=clean(structuredClone(o));c.p=[0,0,0];const ix=shapes.findIndex(s=>s.name===c.name);if(ix>=0)shapes[ix]=c;else shapes.push(c);const ok=saveShapes();palette();toast(ok?`Saved “${c.name}” to My shapes`:'This browser is not keeping saved shapes. Use Worlds, then Copy code.')}
+
+/* ---------- side panel ---------- */
+const FIELD={
+  arch:[['open','Opening',.2,.9,.05]],
+  curve:[['form','Track',{pipe:'Half pipe',flat:'Flat with walls',tube:'See-through tube'}],['width','Width',.5,5,.1],['wall','Wall thickness',.05,.6,.01]],
+  hole:[['form','Hole shape',{round:'Round',square:'Square',arch:'Arch tunnel',slope:'Slope',pyramid:'Pyramid'}]],
+  fan:[['power','Strength',0,80,1],['reach','Reach',1,20,.5]],
+  air:[['power','Push',-60,60,1]],
+  spawner:[['count','How many',0,100,1],['every','Seconds between',.1,5,.1],['wait','Wait first',0,30,.5],['marble','Marble',{mixed:'Mixed',...Object.fromEntries(Object.entries(MARBLES).map(([k,v])=>[k,v.name]))}],['radius','Marble size',.12,1,.02],['push','Launch push',0,15,.5]],
+  goal:[['keep','Hold marbles here']]};
+const FEEL=[['bounce','Bounce',0,2,.05],['grip','Grip',0,1,.05],['hidden','Invisible in play']];
+let fid=0;
+function field(o,f,change){const [k,label,a,b,st]=f,id='f'+fid++;let e;
+  if(typeof a==='object')e=h('select',{id,onchange:()=>{o[k]=e.value;change(true)}},...Object.entries(a).map(([v,t])=>h('option',{value:v,textContent:t,selected:o[k]===v})));
+  else if(a===undefined)e=h('input',{id,type:'checkbox',checked:!!o[k],onchange:()=>{o[k]=e.checked;change(true)}});
+  else{const out=h('output',{textContent:' '+round(o[k])});e=h('input',{id,type:'range',min:a,max:b,step:st,value:o[k],oninput:()=>{o[k]=+e.value;out.textContent=' '+e.value;change(false)},onchange:()=>change(true)});
+    return h('div',{className:'row'},h('label',{htmlFor:id},label,out),e)}
+  return h('div',{className:'row'},h('label',{htmlFor:id,textContent:label}),e)}
+function vec3(title,arr,names,step,set){return h('div',{},h('h3',{textContent:title}),h('div',{className:'v3'},...arr.map((v,i)=>{const e=h('input',{type:'number',step,value:round(v),onchange:()=>{if(!Number.isFinite(e.valueAsNumber)){e.value=round(v);return}set(i,clamp(e.valueAsNumber,-500,500))}});return h('label',{},names[i],e)})))}
+const btn=(t,f,c='')=>h('button',{textContent:t,onclick:f,className:c});
+function panel(){
+  const S=$('side'),top=S.scrollTop,same=S.dataset.for===(run+sel);S.dataset.for=run+sel;fid=0;const o=obj();S.classList.toggle('idle',run==='edit'&&!o);const out=[];
+  if(run!=='edit'){
+    out.push(h('h2',{textContent:'Drop marbles'}),h('p',{textContent:'Click anywhere in the world to drop one there. Click a pink trigger to fire it.'}));
+    const ch=()=>{};
+    out.push(field(maker,['kind','Marble',FIELD.spawner[3][2]],ch),field(maker,['radius','Size',.12,1,.02],ch),field(maker,['color','Colour',{'':'Usual','#ff4b3e':'Red','#24b35f':'Green','#29a6ff':'Blue','#ffd23c':'Yellow','#8a4fe0':'Purple','#ffffff':'White'}],ch));
+    const at=()=>{const m=zones('spawner')[0];return m?V(0,.6,0).applyMatrix4(m.m):orbit.target.clone().add(V(0,6,0))};
+    out.push(h('div',{className:'acts'},btn('Drop 1',()=>dropAt(at())),btn('Drop 10',()=>dropAt(at(),10))));
+    out.push(h('h3',{textContent:'Watch'}),h('div',{className:'acts'},...[[.25,'Slow'],[1,'Normal'],[2,'Fast']].map(([v,t])=>{const b=btn(t,()=>{speed=v;panel()});b.setAttribute('aria-pressed',speed===v);return b})));
+    const fb=btn('Follow a marble',()=>{follow=!follow;panel()});fb.setAttribute('aria-pressed',follow);out.push(h('div',{className:'acts'},fb));
+  }else if(!o){
+    out.push(h('h2',{textContent:'In this world'}));if(!world.objects.length)out.push(h('p',{textContent:'Nothing yet. Add an object from the left, and a Marble maker so there is something to roll.'}));
+    out.push(h('div',{className:'list'},...world.objects.map(x=>h('button',{onclick:()=>select(x.id)},h('i',{style:`background:${x.color};border:1px solid #b9afb6`}),x.name))));
+  }else{
+    const it=items.get(o.id),D=TYPES[o.type];
+    const redo=(end)=>{if(D.solid)shapeItem(it);else if(end){dropItem(it);addItem(o);attach()}cutsDirty=true;outlineSel();if(end){cuts();commit()}};
+    const moved=()=>{place(it);cuts();attach();outlineSel();commit();panel()};
+    const nm=h('input',{type:'text',id:'oname',value:o.name,maxLength:40,'aria-label':'Object name',onchange:()=>{o.name=nm.value.trim()||D.name;commit();panel()}});out.push(nm);
+    out.push(h('div',{className:'acts'},btn('Copy',dup),btn('Delete',del),D.solid?btn('Save shape',()=>keepShape(o)):null));
+    if(o.type==='trigger'){
+      const t=world.objects.filter(x=>x.id!==o.id&&x.type!=='trigger');const names=Object.fromEntries([['','Choose…'],...t.map((x,i)=>[x.id,x.name+(t.filter(y=>y.name===x.name).length>1?' '+(t.slice(0,i+1).filter(y=>y.name===x.name).length):'')])]);
+      const c=e=>{redo(e);if(e)panel()};
+      out.push(field(o,['target','What to change',names],c));const pb=btn('Pick it in the world',()=>{picking=true;toast('Click the object this trigger should change',4000)});out.push(h('div',{className:'acts'},pb));
+      out.push(field(o,['on','Starts when',{touch:'A marble touches it',time:'A set time comes',start:'Play begins',click:'I click it'}],c));
+      if(o.on==='time')out.push(field(o,['at','At second',0,60,.5],redo));
+      out.push(vec3('Move by',o.move,['Left/right','Up/down','Fwd/back'],.5,(i,v)=>{o.move[i]=v;redo(true)}),vec3('Turn by degrees',o.turn,['X','Y','Z'],15,(i,v)=>{o.turn[i]=v;redo(true)}),vec3('Resize times',o.grow,['X','Y','Z'],.25,(i,v)=>{o.grow[i]=clamp(v,.02,20);redo(true)}));
+      out.push(field(o,['after','Then',{stay:'Stay there',back:'Go back',loop:'Keep going back and forth'}],c),field(o,['dur','Takes seconds',.1,15,.1],redo),field(o,['delay','Delay',0,15,.1],redo));if(o.after==='back')out.push(field(o,['hold','Wait before going back',0,15,.5],redo));
+      out.push(h('p',{textContent:'The pink copy shows where the object ends up.'}))}
+    for(const f of FIELD[o.type]||[])out.push(field(o,f,e=>{if(f[0]==='form'&&o.type==='hole'){delete o.v;vsel=[];redo(e);attach();return}redo(e)}));
+    if(o.type==='custom')out.push(h('div',{className:'acts'},btn('Edit outline',()=>shapeEditor(o))));
+    if(o.type==='curve')out.push(h('div',{className:'acts'},btn('Add bend',()=>{const v=o.v,a=v.at(-1),b=v.at(-2);if(v.length>=12)return toast('A track can have 12 bends');v.push(a.map((x,i)=>round(x+(x-b[i]))));mode='verts';vsel=[v.length-1];redo(true);attach();bars();panel()}),btn('Remove bend',()=>{if(o.v.length<3)return;o.v.pop();vsel=[];redo(true);attach()})));
+    const e=new T.Euler().setFromQuaternion(new T.Quaternion(...o.q)),r=[e.x,e.y,e.z].map(v=>Math.round(v/DEG*10)/10);
+    if(mode==='verts'&&vsel.length===1&&morphs(o)){const v=(o.v||baseVerts(o))[vsel[0]],w=V(...v).applyMatrix4(it.m).toArray();out.push(vec3(o.type==='curve'?'Selected bend':'Selected corner',w,['X','Y','Z'],.25,(i,x)=>{const d=V();d.setComponent(i,x-w[i]);moveVerts(d);cuts();posHandles();commit();panel()}))}
+    out.push(vec3('Position',o.p,['Left/right','Up/down','Fwd/back'],.25,(i,v)=>{o.p[i]=v;moved()}));
+    out.push(vec3('Turn',r,['X','Y','Z'],15,(i,v)=>{r[i]=v;o.q=eul(...r);moved()}));
+    if(o.type!=='spawner')out.push(vec3('Size',o.s,['Length',o.type==='platform'?'Thickness':'Height','Depth'],.25,(i,v)=>{o.s[i]=clamp(Math.abs(v),.05,60);moved()}));
+    if(o.v&&o.type!=='curve')out.push(h('div',{className:'acts'},btn('Reset corners',()=>{delete o.v;redo(true);attach()})));
+    out.push(h('h3',{textContent:'Look and feel'}));
+    if(o.type!=='hole'&&o.type!=='air'){const c=h('input',{type:'color',id:'ocol',value:o.color,oninput:()=>{o.color=c.value;redo(false)},onchange:()=>redo(true)});out.push(h('div',{className:'row'},h('label',{htmlFor:'ocol',textContent:'Colour'}),c))}
+    if(D.solid&&!o.cut)out.push(...FEEL.map(f=>field(o,f,redo)));
+    if(D.solid&&o.type!=='hole')out.push(field(o,['cut','Cut a hole with this shape'],e=>{redo(e);panel()}));
+    if(o.type==='hole')out.push(h('p',{textContent:'Holes cut through the ground and every solid object they touch. Turn one on its side for a tunnel.'}));
+  }
+  S.replaceChildren(...out.filter(Boolean));S.scrollTop=same?top:0}
+
+/* ---------- palette ---------- */
+const thumbs=new Map();
+function thumb(o){ // renders the real object to a small picture
+  const s=new T.Scene();s.environment=scene.environment;s.environmentIntensity=.55;const l=new T.DirectionalLight('#fff',2.4);l.position.set(-3,6,4);s.add(l);
+  const c=structuredClone(o);c.id='o0';c.p=[0,0,0];c.q=[0,0,0,1];if(c.type==='platform')c.s=[4,.5,2.4];if(c.cut)c.color='#4b2e39';
+  const it=addItem(c);items.delete('o0');scene.remove(it.root);s.add(it.root);if(it.wind)wind(it,.4);if(c.type==='fan')it.wind.visible=false;if(c.type==='air')it.mesh.material.opacity=.55;if(c.cut)it.mesh.material=mat('#4b2e39');
+  const b=new T.Box3().setFromObject(c.type==='fan'?it.mesh:it.root),z=b.getBoundingSphere(new T.Sphere()),k=new T.OrthographicCamera(-1.2,1.2,1,-1,.1,100);k.zoom=1.12/z.radius;k.position.copy(z.center).add(V(5,5,9));k.lookAt(z.center);k.updateProjectionMatrix();
+  renderer.setPixelRatio(1);renderer.setSize(180,150,false);renderer.setClearColor(0,0);renderer.render(s,k);const u=renderer.domElement.toDataURL();
+  it.root.traverse(q=>{if(q.geometry&&q.geometry!==boxG&&q.geometry!==boxE)q.geometry.dispose()});return u}
+function palette(){
+  const tile=(o,name,x)=>{const key=JSON.stringify([o.type,o.s,o.v,o.shape,o.color,o.form,o.cut]);if(!thumbs.has(key)){thumbs.set(key,thumb(o));size()}
+    return h('div',{className:'tile'},h('button',{onclick:()=>addObj(o)},h('img',{src:thumbs.get(key),alt:''}),name),x)};
+  const L=['platform','block','slope','pyramid','cylinder','arch','curve','hole'],A=['fan','air','trigger','spawner','goal'];
+  const drawB=h('div',{className:'tile'},h('button',{onclick:()=>shapeEditor()}));drawB.firstChild.innerHTML='<svg viewBox="0 0 72 60" width="72" height="60"><path d="M14 46C8 20 30 8 40 22S62 18 58 46Z" fill="#f28c28" stroke="#2a2230" stroke-width="2.5"/><g fill="#fff" stroke="#2a2230" stroke-width="2.5"><circle cx="14" cy="46" r="4.5"/><circle cx="58" cy="46" r="4.5"/><circle cx="40" cy="22" r="4.5"/></g></svg>Draw a shape';
+  $('pal').replaceChildren(h('h2',{textContent:'Shapes'}),h('div',{className:'tiles'},...L.map(t=>tile(make(t,[0,0,0]),TYPES[t].name)),drawB),
+    h('h2',{textContent:'Action'}),h('div',{className:'tiles'},...A.map(t=>tile(make(t,[0,0,0]),TYPES[t].name))),
+    ...(shapes.length?[h('h2',{textContent:'My shapes'}),h('div',{className:'tiles'},...shapes.map(s=>tile(s,s.name,h('button',{className:'x',textContent:'×','aria-label':'Remove '+s.name+' from My shapes',onclick:()=>{shapes=shapes.filter(q=>q!==s);saveShapes();palette()}}))))]:[]))}
+
+/* ---------- shape editor ---------- */
+const pt=(x,y,c=false)=>({x,y,c});
+const STARTS={Square:[pt(-2,-2),pt(2,-2),pt(2,2),pt(-2,2)],Blob:[pt(-3,0,1),pt(0,-2.2,1),pt(3,0,1),pt(0,2.6,1)],'Wave ramp':[pt(-4,-2),pt(4,-2),pt(4,-1.2,1),pt(1.6,-.2,1),pt(-.6,-.6,1),pt(-4,2.4)],
+  Star:Array.from({length:10},(_,i)=>{const a=Math.PI/2+i*Math.PI/5,r=i%2?1.5:3.4;return pt(round(r*Math.cos(a)),round(r*Math.sin(a)))}),Funnel:[pt(.75,-2),pt(1.25,-2),pt(4,1.5),pt(3.75,1.75),pt(.75,-1.5)]};
+let sh={pts:[],mode:'extrude',depth:1.5},shSel=0,shObj=null,shDrag=null;const SVG='http://www.w3.org/2000/svg',svg=(t,a)=>{const e=document.createElementNS(SVG,t);for(const k in a)e.setAttribute(k,a[k]);return e};
+function shapeEditor(o){shObj=o||null;sh=o?structuredClone(o.shape):{mode:'extrude',depth:1.5,pts:structuredClone(STARTS['Wave ramp'])};shSel=0;let i=1;while(shapes.some(s=>s.name==='Shape '+i))i++;$('sn').value=o?o.name:'Shape '+i;$('dshape').showModal();drawShape()}
+function drawShape(){
+  const D=$('draw'),l=outline(sh.pts),bad=crosses(l)||Math.abs(T.ShapeUtils.area(l.map(p=>({x:p[0],y:p[1]}))))<.05;$('smode').value=sh.mode;$('sdepth').value=sh.depth;$('sdrow').hidden=sh.mode==='spin';
+  $('scurve').textContent=sh.pts[shSel]?.c?'Make sharp':'Make curved';$('sdel').disabled=sh.pts.length<4;$('ssave').disabled=bad;
+  $('smsg').textContent=bad?'The outline crosses itself. Move a corner so the lines do not cross.':sh.mode==='spin'?'Drag corners. Click a line to add one. The right side spins around the middle line, which makes bowls and funnels.':'Drag corners. Click a line to add one. Double-click a corner to switch between sharp and curved.';
+  const el=[];for(let i=-4;i<5;i++)el.push(svg('path',{d:`M${i} -5V5M-5 ${i}H5`,stroke:i?'#b5e4df':'#6fbdb5','stroke-width':i?.03:.06}));
+  if(sh.mode==='spin')el.push(svg('path',{d:'M0 -5V5',stroke:'#e4412f','stroke-width':.09,'stroke-dasharray':'.3 .2'}));
+  const path=l.map((p,i)=>(i?'L':'M')+p[0].toFixed(3)+' '+(-p[1]).toFixed(3)).join('')+'Z';el.push(svg('path',{d:path,fill:bad?'#f3b0a8':'#f28c28',stroke:'#2a2230','stroke-width':.09,'stroke-linejoin':'round'}));
+  sh.pts.forEach((p,i)=>el.push(svg(p.c?'circle':'rect',{...(p.c?{cx:p.x,cy:-p.y,r:.2}:{x:p.x-.18,y:-p.y-.18,width:.36,height:.36}),fill:i===shSel?'#e4412f':'#fff',stroke:'#2a2230','stroke-width':.08})));D.replaceChildren(...el)}
+const sp=e=>{const b=$('draw').getBoundingClientRect(),f=v=>clamp(Math.round(v*4)/4,-4.75,4.75);const x=(e.clientX-b.left)/b.width*10-5,y=5-(e.clientY-b.top)/b.height*10;return{x,y,sx:f(sh.mode==='spin'?Math.max(0,x):x),sy:f(y)}};
+$('draw').addEventListener('pointerdown',e=>{const p=sp(e);let i=sh.pts.findIndex(q=>Math.hypot(q.x-p.x,q.y-p.y)<.42);
+  if(i<0){const l=outline(sh.pts);let bd=.4,ix=-1,k=0;const segs=[];sh.pts.forEach((q,j)=>{const c=q.c||sh.pts[(j+1)%sh.pts.length].c?10:1;for(let m=0;m<c;m++)segs[k++]=j});
+    l.forEach((a,j)=>{const b=l[(j+1)%l.length],dx=b[0]-a[0],dy=b[1]-a[1],t=clamp(((p.x-a[0])*dx+(p.y-a[1])*dy)/(dx*dx+dy*dy||1),0,1),d=Math.hypot(a[0]+dx*t-p.x,a[1]+dy*t-p.y);if(d<bd){bd=d;ix=segs[j]}});
+    if(ix<0||sh.pts.length>=60)return;const nb=sh.pts[ix].c&&sh.pts[(ix+1)%sh.pts.length].c;sh.pts.splice(ix+1,0,pt(p.sx,p.sy,nb));i=ix+1}
+  const now=performance.now();if(shDrag?.i===i&&now-shDrag.t<350){sh.pts[i].c=!sh.pts[i].c;shDrag=null}else shDrag={i,t:now,on:true};shSel=i;$('draw').setPointerCapture(e.pointerId);drawShape()});
+$('draw').addEventListener('pointermove',e=>{if(!shDrag?.on)return;const p=sp(e),q=sh.pts[shDrag.i];if(q.x===p.sx&&q.y===p.sy)return;q.x=p.sx;q.y=p.sy;shDrag.t=0;drawShape()});
+['pointerup','pointercancel'].forEach(x=>$('draw').addEventListener(x,()=>{if(shDrag)shDrag.on=false}));
+$('sstart').append(...Object.keys(STARTS).map(k=>btn(k,()=>{sh.pts=structuredClone(STARTS[k]);sh.mode=k==='Funnel'?'spin':'extrude';shSel=0;drawShape()})));
+$('scurve').onclick=()=>{const p=sh.pts[shSel];if(p)p.c=!p.c;drawShape()};$('sdel').onclick=()=>{if(sh.pts.length>3){sh.pts.splice(shSel,1);shSel=0;drawShape()}};
+$('smode').onchange=()=>{sh.mode=$('smode').value;if(sh.mode==='spin'&&sh.pts.some(p=>p.x<0)){const mn=Math.min(...sh.pts.map(p=>p.x)),mx=Math.max(...sh.pts.map(p=>p.x)),k=Math.min(1,4.5/(mx-mn));sh.pts.forEach(p=>p.x=round((p.x-mn)*k))}drawShape()};
+$('sdepth').oninput=()=>sh.depth=+$('sdepth').value;
+$('ssave').onclick=()=>{const name=$('sn').value.trim()||'My shape',s=structuredClone(sh),size=shapeSize(s);
+  if(shObj){shObj.shape=s;shObj.name=name;shObj.s=size;delete shObj.v;const it=items.get(shObj.id);shapeItem(it);place(it);cuts();select(shObj.id);commit();keepShape(shObj)}
+  else{const o=clean({type:'custom',name,shape:s,s:size,p:[0,0,0],color:MCOL[shapes.length%6]});keepShape(o);addObj(o)}$('dshape').close()};
+
+/* ---------- worlds dialog ---------- */
+const saves=()=>{const s=store.get('worlds',{});return s&&typeof s==='object'?s:{}};const say=t=>$('wmsg').textContent=t;
+function listWorlds(){const s=saves(),k=Object.keys(s);$('wlist').replaceChildren(...(k.length?k.map(n=>h('div',{className:'saved'},btn(n,()=>{try{open(cleanWorld(s[n]));$('dworlds').close()}catch{say('That world could not be opened.')}}),h('button',{textContent:'Delete','aria-label':'Delete '+n,onclick:e=>{if(e.target.textContent==='Delete'){e.target.textContent='Really delete?';return}const a=saves();delete a[n];store.set('worlds',a);listWorlds()}}))):[h('p',{textContent:'No saved worlds yet.'})]))}
+$('worlds').onclick=()=>{flushEdit();if(run!=='edit')stop();$('wn').value=world.name;$('wcode').value='';say('');listWorlds();$('dworlds').showModal()};
+$('wsave').onclick=()=>{world.name=$('wn').value.trim()||'My marble run';commit();const s=saves();s[world.name]=world;say(store.set('worlds',s)?`Saved “${world.name}”.`:'This browser is not keeping saves. Copy the code instead.');listWorlds();bars()};
+$('wnew').onclick=()=>{open({name:'New world',objects:[]});$('dworlds').close();toast('Empty world. Undo brings the old one back.')};
+$('wex').onclick=()=>{open(example());$('dworlds').close()};
+const loadText=t=>{try{open(cleanWorld(JSON.parse(t)));$('dworlds').close()}catch{say('That is not a marble world code. Copy the whole code and try again.')}};
+$('wcopy').onclick=async()=>{const t=JSON.stringify(world);$('wcode').value=t;try{await navigator.clipboard.writeText(t);say('Copied.')}catch{$('wcode').select();say('Select the code above and copy it.')}};
+$('wload').onclick=()=>loadText($('wcode').value);$('wpick').onclick=()=>$('wf').click();$('wf').onchange=async()=>{const f=$('wf').files[0];$('wf').value='';if(f)loadText(await f.text())};
+if(window.claude?.use){$('wfile').hidden=true;claude.use('downloads').then(d=>{if(d){$('wfile').hidden=false;$('wfile').onclick=()=>d.save({filename:'marble-world.json',data:JSON.stringify(world)}).then(()=>say('File ready.'),()=>say('The file was not saved.'))}}).catch(()=>{})}
+else $('wfile').onclick=()=>{const a=h('a',{href:URL.createObjectURL(new Blob([JSON.stringify(world)],{type:'application/json'})),download:'marble-world.json'});a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)};
+document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
+
+/* ---------- buttons and keys ---------- */
+function bars(){const o=obj(),ed=run==='edit';$('undo').disabled=!ed||!past.length;$('redo').disabled=!ed||!future.length;$('wname').textContent=world.name;$('pad').hidden=!ed||!o;$('modes').hidden=!ed;$('hud').hidden=ed;
+  for(const b of $('modes').querySelectorAll('[data-m]')){b.setAttribute('aria-pressed',b.dataset.m===mode);b.hidden=!o;b.disabled=!o||b.dataset.m==='verts'&&!morphs(o)||b.dataset.m==='scale'&&o.type==='spawner'}
+  $('snap').setAttribute('aria-pressed',snap);$('xray').setAttribute('aria-pressed',xray)}
+function hint(){const t={translate:'Drag an arrow, or use the arrow keys. Page Up and Page Down go up and down.',rotate:'Drag a circle to turn it. Red, green and blue are the three directions.',scale:'Drag a coloured handle to stretch one direction.',verts:'Click a white dot, then drag its arrows. Shift-click picks several.'};
+  $('hint').textContent=run==='edit'?(sel?t[mode]:'Click an object to change it. Drag the background to look around.'):'';$('hint').hidden=run!=='edit'}
+function ui(){$('play').textContent=run==='play'?'Pause':run==='paused'?'Go on':'Play';$('stop').hidden=run==='edit';$('pal').hidden=run!=='edit';$('app').classList.toggle('playing',run!=='edit');groundLook();bars();panel();hint()}
+function groundLook(){groundMat.transparent=xray;groundMat.opacity=xray?.32:1;groundMat.depthWrite=!xray;groundMat.needsUpdate=true}
+const toggle=()=>{flushEdit();if(run==='edit')start();else{run=run==='play'?'paused':'play';ui()}};
+$('play').onclick=toggle;$('stop').onclick=stop;$('undo').onclick=()=>travel(past,future);$('redo').onclick=()=>travel(future,past);
+$('modes').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.m)setMode(b.dataset.m),panel();if(b.id==='snap'){snap=!snap;attach();bars()}if(b.id==='xray'){xray=!xray;groundLook();bars()}});
+addEventListener('keydown',e=>{if(document.querySelector('dialog[open]')||e.target.matches?.('input,select,textarea'))return;const c=e.ctrlKey||e.metaKey,k=e.key.toLowerCase();
+  if(c&&k==='z'){e.preventDefault();e.shiftKey?travel(future,past):travel(past,future)}else if(c&&k==='y'){e.preventDefault();travel(future,past)}else if(c&&k==='d'){e.preventDefault();if(run==='edit')dup()}
+  else if(c||e.altKey)return;
+  else if(k===' '){if(e.target.closest?.('button'))return;e.preventDefault();toggle()}
+  else if(k==='escape'){if(run!=='edit')stop();else select(null)}
+  else if(run==='edit'&&sel){const a={arrowleft:'left',arrowright:'right',arrowup:'fwd',arrowdown:'back',pageup:'up',pagedown:'down'}[k];
+    if(a){e.preventDefault();nudge(a)}else if(k==='delete'||k==='backspace'){e.preventDefault();del()}
+    else{const m={1:'translate',2:'rotate',3:'scale',4:'verts'}[k];if(m&&!(m==='verts'&&!morphs(obj()))&&!(m==='scale'&&obj().type==='spawner')){setMode(m);panel()}}}});
+
+/* ---------- example world ---------- */
+function example(){const O=[],a=(t,p,x)=>{const o=make(t,p,x);o.id='o'+(O.length+1);O.push(o);return o};
+  a('spawner',[-9,8,-4],{count:12,every:1,marble:'glass'});
+  a('platform',[-7,6.4,-4],{s:[5.5,.3,2],q:eul(0,0,-10)});
+  a('curve',[0,0,0],{v:[[-4.6,5.55,-4],[-1.6,5,-4],[.2,4.6,-2.4],[.2,4.2,-.4],[-1.4,3.8,1],[-4,3.4,1.2]]});
+  a('fan',[-6,.25,1.2],{s:[2.8,.5,2.8],power:30,reach:9});
+  a('block',[-7.8,3.5,1.2],{name:'Backstop',s:[.5,7,3],color:'#e8603c',bounce:.1});
+  a('air',[-6,6.8,2.6],{s:[3,2.6,4],q:eul(0,-90,0),power:18});
+  a('custom',[-6,3.9,6.2],{name:'Funnel',shape:{mode:'spin',depth:1,pts:structuredClone(STARTS.Funnel)},s:[6.4,2.4,6.4],color:'#8d4fc4',grip:.4});
+  a('curve',[0,0,0],{name:'Lower track',width:1.6,color:'#2f7fd6',v:[[-7,1.75,6.2],[-4,1.35,6.2],[-1,.95,7],[1.6,.5,7],[4.7,.12,5.9]]});
+  a('trigger',[-3.4,2,6.3],{s:[.8,1.4,1.8],target:'o11',move:[0,2.2,0],dur:.5,after:'back',hold:3});
+  a('arch',[1.6,1.6,7],{s:[1,3.2,3.4],q:eul(0,90,0),open:.7});O.at(-1).s=[3.6,3.2,1];
+  a('block',[1.6,1.35,7],{name:'Gate',s:[.25,1.5,1.5],color:'#ef5b8c'});
+  a('hole',[6.4,-1.2,5.2],{name:'Shaft',s:[2.5,2.8,2.5]});
+  a('curve',[0,0,0],{name:'Tunnel',cut:true,width:2.7,v:[[4.9,-3.6,6.3],[7.7,-4,4.2],[9.2,-4.5,1],[9,-5.2,-2.4]]});
+  a('hole',[9,-2.55,-4],{name:'Goal pit',form:'square',s:[5.5,5.4,5]});
+  a('goal',[9,-4.55,-4.2],{s:[4,1.4,4]});
+  a('pyramid',[13.5,1.5,4],{s:[3.5,3,3.5],color:'#1aa39a'});
+  a('cylinder',[-13,1.5,-9],{s:[2.6,3,2.6]});
+  return{name:'Up, over and under',objects:O}}
+
+/* ---------- frame ---------- */
+let vw=0,vh=0;function size(){vw=stage.clientWidth;vh=stage.clientHeight;if(!vw||!vh)return;renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(vw,vh,false);cam.aspect=vw/vh;cam.fov=vw<vh?58:45;cam.updateProjectionMatrix()}
+new ResizeObserver(size).observe(stage);
+function wind(it,t){const o=it.o,a=it.wind.geometry.attributes.position,s=it.wind.userData.s,f=o.type==='fan',S=it.root.scale,sp=o.power/14;
+  s.forEach((q,i)=>{const k=((q[0]+t*sp*.35)%1+1)%1,L=.1;let e=Math.min(1,k+L);
+    if(f){const r=Math.sqrt(q[1])*.45,x=r*Math.cos(q[2]*6.28),z=r*Math.sin(q[2]*6.28),H=o.reach/S.y;a.setXYZ(i*2,x,.5+k*H,z);a.setXYZ(i*2+1,x,.5+e*H,z)}
+    else{a.setXYZ(i*2,k-.5,q[1]-.5,q[2]-.5);a.setXYZ(i*2+1,e-.5,q[1]-.5,q[2]-.5)}});a.needsUpdate=true}
+let last=performance.now(),clock=0;
+function frame(now){
+  requestAnimationFrame(frame);const dt=Math.min(.05,(now-last)/1000);last=now;
+  if(run==='play'){acc+=dt*speed;const t0=performance.now();while(acc>=DT){step();acc-=DT;if(performance.now()-t0>28){acc=0;break}}hud()}
+  if(run==='edit'&&cutsDirty&&now-cutsAt>70)cuts();
+  if(!calm||run==='play')clock+=run==='paused'?0:dt;
+  for(const it of items.values())if(it.wind){wind(it,clock);if(it.spin)it.spin.rotation.y=clock*Math.min(25,it.o.power*.6)}
+  for(const m of marbles)m.mesh.position.copy(m.p);
+  for(let i=conf.length-1;i>=0;i--){const c=conf[i];c.t-=dt;c.v.y-=9*dt;c.m.position.addScaledVector(c.v,dt);c.m.rotation.x+=9*dt;c.m.rotation.z+=6*dt;if(c.t<0){scene.remove(c.m);conf.splice(i,1)}}
+  if(follow&&run!=='edit'){const m=marbles.find(x=>!x.done);if(m){v1.subVectors(m.p,orbit.target).multiplyScalar(1-Math.exp(-5*dt));orbit.target.add(v1);cam.position.add(v1)}}
+  handles.children.forEach(s=>s.scale.setScalar(cam.position.distanceTo(s.position)*.011));
+  orbit.update();if(!$('pad').hidden)padColors();if(vw&&vh)renderer.render(scene,cam)}
+
+let boot=null;try{const s=window.claude?.hot?.data?.world??store.get('current',null);if(s)boot=cleanWorld(s)}catch{}
+window.claude?.hot?.snapshot?.(()=>({world}));
+palette();open(boot||example());$('load').remove();size();ui();requestAnimationFrame(frame);
+window.__lab={T,get world(){return world},get marbles(){return marbles},get stats(){return stats},get simT(){return simT},get run(){return run},items,ground:groundItem,open:w=>open(cleanWorld(w)),start,stop,step,select,setMode,build,make,cuts,cam,orbit,example,eul,nudge,setX(v){xray=v;groundLook();bars()},TYPES,STARTS,shapeSize};
+</script>
+</body>
+</html>
